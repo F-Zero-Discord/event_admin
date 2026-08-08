@@ -301,51 +301,6 @@ class Event():
         self.divisions = task_div.result()
         self.teams = task_team.result()
 
-        # # Get description from events table
-        # async with get_db_connection() as db:
-        #     self.description: str | None = await get_event_description(db, self.event_id)
-
-        # # Get registration info
-        # async with get_db_connection() as db:
-        #     reg_period = await get_registration_period(db, self.scheduled_event_id)
-        # if reg_period:
-        #     self.reg_period_id: int | None = reg_period["reg_period_id"]
-        #     self.reg_open: datetime | None = reg_period["reg_open"]
-        #     self.reg_close: datetime | None = reg_period["reg_close"]
-
-        # # Get Division and Team info
-        # async with get_db_connection() as db:
-        #     division_dict_list = await get_event_divisions(db, self.scheduled_event_id)
-        # if division_dict_list:
-        #     div_list = []
-        #     for division_dict in division_dict_list:
-        #         division = Division()
-        #         division.id = int(division_dict["id"])
-        #         division.name = division_dict["name"]
-        #         division.alt_name = division_dict["alt_name"]
-        #         division.capacity = division_dict["capacity"]
-        #         division.num_registered = division_dict["num_registered"]
-        #         division.emote = division_dict["emote"]
-        #         div_list.append(division)
-        #     self.divisions = div_list
-        # else:
-        #     self.divisions = None
-        # async with get_db_connection() as db:
-        #     team_dict_list = await get_event_teams(db, self.scheduled_event_id)
-        # if team_dict_list:
-        #     team_list = []
-        #     for team_dict in team_dict_list:
-        #         team = Team()
-        #         team.id = int(team_dict["id"])
-        #         team.name = team_dict["name"]
-        #         team.alt_name = team_dict["alt_name"]
-        #         team.capacity = team_dict["capacity"]
-        #         team.num_registered = team_dict["num_registered"]
-        #         team.emote = team_dict["emote"]
-        #         team_list.append(team)
-        #     self.teams = team_list
-        # else:
-        #     self.teams = None
         return self
 
 
@@ -386,14 +341,6 @@ class Division():
             return False
         else:
             return self.num_registered >= self.capacity
-    
-    # Commented out b/c getting from initial Event db call
-    # @property        
-    # async def num_registered(self) -> int:
-    #     """ Returns number of participants registered in the division
-    #     """
-    #     async with get_db_connection() as db:
-    #         return await get_div_team_number(db, "division", self.id)
         
 
     def __repr__(self) -> str:
@@ -456,15 +403,7 @@ class Team():
         else:
             return self.num_registered >= self.capacity
     
-    # Commented out b/c getting from initial Event db call
-    # @property        
-    # async def num_registered(self) -> int:
-    #     """ Returns number of participants registered in the division/team
-    #     """
-    #     async with get_db_connection() as db:
-    #         return await get_div_team_number(db, "team", self.id)
-        
-    
+
     def __repr__(self) -> str:
         return f"""Team(id='{self.id}'\n\
                 scheduled_event_id='{self.scheduled_event_id}'\n\
@@ -566,21 +505,6 @@ class UserRegistrations():
         async with get_db_connection() as db:
             self.db_id = await get_or_create_db_user(db, interaction.user)
             self.registrations = await get_user_registrations(db, self.db_id)
-
-
-# class EventSetRegs():
-#     def __init__(self):
-#         event_capacity_status_list: list[EventRegs] = []
-
-
-#     class EventRegs():
-#         def __init__(self):
-#             self.scheduled_event_id: int | None = None
-#             self.type: Literal["division", "team"] | None
-#             self.sub_id: int | None = None
-#             self.capacity: int | None = None
-#             self.num_registered: int| None = None
-
 
 
 # Dummy event for testing

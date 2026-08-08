@@ -2,11 +2,20 @@ from datetime import datetime, timezone
 from enum import StrEnum
 
 class NextStep(StrEnum):
+    LOADING = "loading"
     LEAVE = "leave"
     MENU = "menu"
+    ADD = "add"
     EDIT = "edit"
     CONFIRM = "confirm"
     WITHDRAW_CONF = "withdraw_conf"
+    NULL = "null"
+
+
+class DivTeam(StrEnum):
+    DIVISION = "division"
+    TEAM = "team"
+    NEITHER = "neither"
 
 
 def time_string_to_datetime(time_string: str, fmt='%Y-%m-%d %H:%M') -> datetime | None:

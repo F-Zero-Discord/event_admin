@@ -1,7 +1,6 @@
-from typing import Literal
 import discord
 from src.utils.event_class import Event, UserRegistrations
-from src.utils.view_utils import discord_timestamp
+from src.utils.view_utils import NextStep, discord_timestamp
 
 
 def user_event_status(event: Event, user: UserRegistrations) -> dict:
@@ -23,19 +22,29 @@ def user_event_status(event: Event, user: UserRegistrations) -> dict:
             button_label: str {"register", "edit"}
             button_disabled: bool [True, False]
             button_color: str [green, yellow]
-            status_text: str
+            next_step: NextStep [enum]
     """
     status: dict | None = None
     # Case: user is registered
     #   Note: Present logic allows user to edit a registration after the 
     #       registration period closes
     if user.is_registered(event.scheduled_event_id):
-        status = {
-            "label": "Registered",
-            "button_label": "Edit",
-            "button_color": discord.ButtonStyle.blurple,
-            "button_disabled": False
-        }
+        if event.has_solo_division:
+            status = {
+                "label": "Registered",
+                "button_label": "Withdraw",
+                "button_color": discord.ButtonStyle.red,
+                "button_disabled": False,
+                "next_step": NextStep.WITHDRAW_CONF
+            }
+        else:
+            status = {
+                "label": "Registered",
+                "button_label": "Edit",
+                "button_color": discord.ButtonStyle.blurple,
+                "button_disabled": False,
+                "next_step": NextStep.EDIT
+            }
         return status
 
     # Case: user not registered, but registration is open
@@ -43,12 +52,22 @@ def user_event_status(event: Event, user: UserRegistrations) -> dict:
         (event.reg_period_open == True) and 
         (event.at_capacity == False)
     ):
-        status = {
-                    "label": "Registration Open!",
-                    "button_label": "Register",
-                    "button_color": discord.ButtonStyle.green,
-                    "button_disabled": False
-                }
+        if event.has_solo_division:
+            status = {
+                        "label": "Registration Open!",
+                        "button_label": "Register",
+                        "button_color": discord.ButtonStyle.green,
+                        "button_disabled": False,
+                        "next_step": NextStep.CONFIRM
+                    }
+        else:
+            status = {
+                        "label": "Registration Open!",
+                        "button_label": "Register",
+                        "button_color": discord.ButtonStyle.green,
+                        "button_disabled": False,
+                        "next_step": NextStep.ADD
+                    }
         return status
     
     # Case: user not registered, but registration not yet open
@@ -59,7 +78,8 @@ def user_event_status(event: Event, user: UserRegistrations) -> dict:
                     "label": f"Registration opens {discord_timestamp(event.reg_open, "long")}",
                     "button_label": "Register",
                     "button_color": discord.ButtonStyle.green,
-                    "button_disabled": True
+                    "button_disabled": True,
+                    "next_step": NextStep.NULL
                 }
         return status
 
@@ -71,7 +91,8 @@ def user_event_status(event: Event, user: UserRegistrations) -> dict:
                     "label": f"Registration period has ended",
                     "button_label": "-----",
                     "button_color": discord.ButtonStyle.gray,
-                    "button_disabled": True
+                    "button_disabled": True,
+                    "next_step": NextStep.NULL
                 }
         return status
 
@@ -85,6 +106,7 @@ def user_event_status(event: Event, user: UserRegistrations) -> dict:
                     "label": f"Event Full!",
                     "button_label": "-----",
                     "button_color": discord.ButtonStyle.gray,
-                    "button_disabled": True
+                    "button_disabled": True,
+                    "next_step": NextStep.NULL
                 }
         return status

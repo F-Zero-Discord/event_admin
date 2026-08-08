@@ -10,6 +10,7 @@ from src.fzd_db import (
     remove_user_from_division_sql,
     remove_user_from_team_sql
 )
+from src.utils.view_utils import DivTeam
 
 #########################################################
 # Syncronous Utility Functions
@@ -71,12 +72,12 @@ async def registration_update_db(db_user_id: int, div_team_str: str,
     
     async with get_db_connection() as db:
         match div_team_str:
-            case "division":
+            case DivTeam.DIVISION:
                 if rm_div_team_id:
                     await remove_user_from_division_sql(db, db_user_id, rm_div_team_id)
                 if add_div_team_id:
                     await add_user_to_division_sql(db, db_user_id, add_div_team_id)
-            case "team":
+            case DivTeam.TEAM:
                 if rm_div_team_id:
                     await remove_user_from_team_sql(db, db_user_id, rm_div_team_id)
                 if add_div_team_id:
