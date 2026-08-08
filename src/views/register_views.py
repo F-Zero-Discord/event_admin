@@ -27,7 +27,7 @@ class GenericButton(ui.Button):
         self.parent_view.next_step = self.next_step
 
         self.disabled = True
-        await interaction.response.edit_message(view=self.parent_view)
+        await interaction.response.defer()
         self.parent_view.stop()
 
     async def on_error(self, error: Exception, item: discord.ui.Item, interaction: discord.Interaction) -> None:

@@ -22,75 +22,6 @@ from src.views.register_views import (
     ExitView
 )
 
-#############################################
-# Functions for loading tasks
-#############################################
-
-async def loading_menu(interaction: discord.Interaction) -> None:
-    """ Loading menu task to seek interaction from user while 
-        database loading and view creation occur in the background.
-    """
-    load_view = LoadView()
-    await interaction.response.send_message(view=load_view, ephemeral=True)
-    await load_view.wait()
-
-    return load_view.next_step
-
-
-async def get_event_information() -> list[Event]:
-    """
-    """
-    events: list[Event] = []
-
-    async with get_db_connection() as db:
-        reg_event_dict_list = await get_registration_events(db)
-        event_name_list = [event['event_name'] for event in reg_event_dict_list if 'event_name' in event]
-        event_id_list = [event['scheduled_event_id'] for event in reg_event_dict_list if 'scheduled_event_id' in event]
-
-    # for event_id in event_id_list:
-    #     event = await Event.load_event_from_database(scheduled_event_id=event_id)
-    #     events.append(event)
-    async with asyncio.TaskGroup() as eg:
-        tasks = [eg.create_task(
-            Event.load_event_from_database(scheduled_event_id=event_id)) for event_id in event_id_list]
-    events = [task.result() for task in tasks]
-
-    return events
-
-
-async def get_user_reg_information(interaction: discord.Interaction) -> UserRegistrations:
-    """
-    """
-    user = UserRegistrations(interaction)
-    await user.get_user_info(interaction)
-    return user
-
-
-async def startup_tasks(interaction: discord.Interaction
-        ) -> tuple[list[Event], UserRegistrations, ui.LayoutView]:
-    """ Performs database retrievals and view creation while the user is 
-        made to do the unthinkable: read text.
-    """
-    start = time.perf_counter()
-    # Create task group for loading from the database
-    async with asyncio.TaskGroup() as dlg:
-        task1 = dlg.create_task(get_event_information())
-        task2 = dlg.create_task(get_user_reg_information(interaction))
-
-    events = task1.result()
-    user = task2.result()
-
-    database_load_time = time.perf_counter() - start
-    print(f"Initial database calls complete: {database_load_time:.4f} seconds")
-
-    start = time.perf_counter()
-
-    view_creation_time = time.perf_counter() - start
-    print(f"Views created: {view_creation_time:.4f} seconds")
-
-    return events, user
-
-
 
 #############################################
 # Slash Commands
@@ -100,6 +31,69 @@ class EventRegister(commands.Cog):
     def __init__(self, bot: commands.Bot, event_list: list[str]) -> None:
         self.bot: commands.Bot = bot
         self.event_list: list[str] | None = event_list
+
+    #############################################
+    # Functions for loading tasks
+    #############################################
+
+    @staticmethod
+    async def loading_menu(interaction: discord.Interaction) -> None:
+        """ Loading menu task to seek interaction from user while 
+            database loading and view creation occur in the background.
+        """
+        load_view = LoadView()
+        await interaction.response.send_message(view=load_view, ephemeral=True)
+        await load_view.wait()
+
+        return load_view.next_step
+
+
+    @staticmethod
+    async def get_event_information() -> list[Event]:
+        """
+        """
+        events: list[Event] = []
+
+        async with get_db_connection() as db:
+            reg_event_dict_list = await get_registration_events(db)
+            event_id_list = [event['scheduled_event_id'] for event in reg_event_dict_list if 'scheduled_event_id' in event]
+
+        async with asyncio.TaskGroup() as eg:
+            tasks = [eg.create_task(
+                Event.load_event_from_database(scheduled_event_id=event_id)) for event_id in event_id_list]
+        events = [task.result() for task in tasks]
+
+        return events
+
+
+    @staticmethod
+    async def get_user_reg_information(interaction: discord.Interaction) -> UserRegistrations:
+        """
+        """
+        user = UserRegistrations(interaction)
+        await user.get_user_info(interaction)
+        return user
+
+
+    @staticmethod
+    async def startup_tasks(interaction: discord.Interaction
+            ) -> tuple[list[Event], UserRegistrations, ui.LayoutView]:
+        """ Performs database retrievals and view creation while the user is 
+            made to do the unthinkable: read text.
+        """
+        start = time.perf_counter()
+        # Create task group for loading from the database
+        async with asyncio.TaskGroup() as dlg:
+            task1 = dlg.create_task(EventRegister.get_event_information())
+            task2 = dlg.create_task(EventRegister.get_user_reg_information(interaction))
+
+        events = task1.result()
+        user = task2.result()
+
+        database_load_time = time.perf_counter() - start
+        print(f"Initial database calls complete: {database_load_time:.4f} seconds")
+
+        return events, user
 
 
     """ Utility Methods """
@@ -130,14 +124,13 @@ class EventRegister(commands.Cog):
 
         # View loop
         while next_view != NextStep.LEAVE:
-            print(f"next_view: {next_view}")
             match next_view:
                 case NextStep.LOADING:
                     # Set up concurrent tasks to load info and create views while user reading
                     # loading screen.
                     async with asyncio.TaskGroup() as tg:
-                        task1 = tg.create_task(startup_tasks(interaction))
-                        task2 = tg.create_task(loading_menu(interaction))
+                        task1 = tg.create_task(EventRegister.startup_tasks(interaction))
+                        task2 = tg.create_task(EventRegister.loading_menu(interaction))
 
                     events, user = task1.result()
                     next_view = task2.result()
@@ -145,9 +138,7 @@ class EventRegister(commands.Cog):
                 case NextStep.MENU:
                     # Send register menu message
                     menu_view = RegisterMenuView(events, user)
-                    start = time.perf_counter()
                     await interaction.edit_original_response(view=menu_view)
-                    print(f"Menu View await time: {(time.perf_counter() - start):.4f} seconds")
                     timed_out = await menu_view.wait()
                     if await EventRegister.timeout_check(timed_out, interaction): return
                     next_view = menu_view.next_step
@@ -183,7 +174,6 @@ class EventRegister(commands.Cog):
                             new_div_team_id = None
                         case _:
                             new_div_team_id = div_team_view.choice
-                    print(f"NextStep.ADD new_div_team_id: {new_div_team_id}")
                     
                 case NextStep.EDIT:
                     div_team_id = [user_reg["div_team_id"] for user_reg in user.registrations if user_reg["scheduled_event_id"] == selected_event.scheduled_event_id][0]
@@ -223,7 +213,7 @@ class EventRegister(commands.Cog):
                                                 add_div_team_id=new_div_team_id, 
                                                 rm_div_team_id=div_team_id)
                         print(f"{interaction.user.name} added to {selected_event.event_name}, {div_team_str} {div_team_id}")
-                        user = await get_user_reg_information(interaction)
+                        user = await EventRegister.get_user_reg_information(interaction)
 
                 case NextStep.WITHDRAW_CONF:
                     withdraw_view = ConfirmWithdrawlView(selected_event, div_team_id)
@@ -244,10 +234,10 @@ class EventRegister(commands.Cog):
                                                 div_team_str=div_team_str,
                                                 rm_div_team_id=div_team_id)
                         print(f"{interaction.user.name} removed from {selected_event.event_name}, {div_team_str} {div_team_id}")
-                        user = await get_user_reg_information(interaction)
+                        user = await EventRegister.get_user_reg_information(interaction)
                     
         # For NextStep.LEAVE:
-        await interaction.edit_original_response(view=ExitView())   
+        await interaction.edit_original_response(view=ExitView())
 
 
 async def setup(bot: commands.Bot):
