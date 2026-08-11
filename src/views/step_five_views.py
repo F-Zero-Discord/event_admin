@@ -44,7 +44,7 @@ class StepFiveView(ui.LayoutView):
         # Next Step Container
         next_button = self.next_step_button(self)
         next_button_section = ui.Section(
-                    ui.TextDisplay(content="When you have made your selections...\n(NOTE: Ignore the intial 'didn't respond in time' error)"),
+                    ui.TextDisplay(content="When you have made your selections..."),
                     accessory=next_button
                 )
         container_bottom = ui.Container()
@@ -75,6 +75,7 @@ class StepFiveView(ui.LayoutView):
             #     end_time: {self.parent_view.end_time}"""
 
             # await interaction.response.send_message(content=output)
+            await interaction.response.defer()
             self.parent_view.stop() # This finally releases the view.wait() in calling method
 
         async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:

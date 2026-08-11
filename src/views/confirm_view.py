@@ -49,6 +49,7 @@ class ConfirmView(ui.LayoutView):
 
         async def callback(self, interaction: discord.Interaction):
             self.parent_view.confirmed = True
+            await interaction.response.defer()
             self.parent_view.stop() # Releases the view.wait() in calling method
 
     
@@ -61,6 +62,7 @@ class ConfirmView(ui.LayoutView):
 
         async def callback(self, interaction: discord.Interaction):
             self.parent_view.confirmed = False
+            await interaction.response.defer()
             self.parent_view.stop() # Releases the view.wait() in calling method
 
 

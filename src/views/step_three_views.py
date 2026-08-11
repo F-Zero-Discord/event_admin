@@ -399,16 +399,6 @@ class StepThreeView(ui.LayoutView):
         if event.teams:
             self.div_team = "teams"
         
-        # self.neither: list[Division] = []
-        # self.divisions: list[Division] = []
-        # self.teams: list[Team] = []
-        # self.neither: list[Division] = []
-
-        # # Assign division info to neither if division a silent division
-        # if (len(self.divisions) == 1) and (self.event_name == self.division[0].name):
-        #     self.neither = self.divisions
-        #     self.divisions = None 
-
         # Start division/team option list
         self.neither_option: list[discord.SelectOption] = [discord.SelectOption(label="N/A", value=0)]
         self.refresh_divteam_options()
@@ -632,6 +622,7 @@ class StepThreeView(ui.LayoutView):
             if self.parent_view.div_team == "neither":
                 self.parent_view.divisions = self.parent_view.neither
 
+            await interaction.response.defer()
             self.parent_view.stop() # This finally releases the view.wait() in calling method
 
 

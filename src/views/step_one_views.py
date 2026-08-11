@@ -243,6 +243,7 @@ class StepOneView(ui.LayoutView):
             #     machine input with score: {self.parent_view.machine_required}"""
 
             # await interaction.response.send_message(content=output)
+            await interaction.response.defer()
             self.parent_view.stop() # This finally releases the view.wait() in calling method
 
     #################################

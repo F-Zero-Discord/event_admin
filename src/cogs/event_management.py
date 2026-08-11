@@ -26,6 +26,18 @@ class EventMgr(commands.Cog):
 
         # Return up to 25 results (25=discord limit)
         return [app_commands.Choice(name=event, value=f"{event}") for event in options[:25]]
+
+    
+    """ Utility Methods """
+    @staticmethod
+    async def timeout_check(timed_out: bool, interaction: discord.Interaction):
+        """ Checking asyncio wait for timeout after each message. Placed in separate method
+            to preserve ease of reading in slack command.
+        """
+        # Check why we stopped waiting
+        if timed_out:
+            await interaction.followup.send("Selection timed out. Please try again.", ephemeral=True)
+        return timed_out
     
 
     """ Commands """
@@ -49,11 +61,7 @@ class EventMgr(commands.Cog):
         thumb = discord.File(fp="images/container1.png",filename="container1.png")
         await interaction.response.send_message(view=view, file=thumb)
         timed_out = await view.wait()
-    
-        # Check why we stopped waiting
-        if timed_out:
-            await interaction.followup.send("Selection timed out. Please try again.", ephemeral=True)
-            return
+        if await EventMgr.timeout_check(timed_out, interaction): return
         
         # Populate event variables into Event object instance
         event.event_name = view.name
@@ -68,11 +76,7 @@ class EventMgr(commands.Cog):
         view = StepTwoView(event=event)
         await interaction.edit_original_response(view=view)
         timed_out = await view.wait()
-    
-        # Check why we stopped waiting
-        if timed_out:
-            await interaction.followup.send("Selection timed out. Please try again.", ephemeral=True)
-            return
+        if await EventMgr.timeout_check(timed_out, interaction): return
         
         # Populate event variables into Event object instance
         event.start_time = view.start_time
@@ -84,11 +88,7 @@ class EventMgr(commands.Cog):
         # await interaction.response.send_message(view=view, file=thumb)
         await interaction.edit_original_response(view=view)
         timed_out = await view.wait()
-    
-        # Check why we stopped waiting
-        if timed_out:
-            await interaction.followup.send("Selection timed out. Please try again.", ephemeral=True)
-            return
+        if await EventMgr.timeout_check(timed_out, interaction): return
         
         # Populate event variables into Event object instance
         event.divisions = view.divisions
@@ -98,11 +98,7 @@ class EventMgr(commands.Cog):
         view = StepFourView(event=event)
         await interaction.edit_original_response(view=view)
         timed_out = await view.wait()
-    
-        # Check why we stopped waiting
-        if timed_out:
-            await interaction.followup.send("Selection timed out. Please try again.", ephemeral=True)
-            return
+        if await EventMgr.timeout_check(timed_out, interaction): return
         
         # Populate event variables into Event object instance
         event.reg_open = view.start_time
@@ -113,11 +109,7 @@ class EventMgr(commands.Cog):
         # await interaction.response.send_message(view=view, file=thumb)
         await interaction.edit_original_response(view=view)
         timed_out = await view.wait()
-    
-        # Check why we stopped waiting
-        if timed_out:
-            await interaction.followup.send("Selection timed out. Please try again.", ephemeral=True)
-            return
+        if await EventMgr.timeout_check(timed_out, interaction): return
         
         view.clear_items()
         
@@ -125,11 +117,7 @@ class EventMgr(commands.Cog):
         view = ConfirmView(event=event)
         await interaction.edit_original_response(view=view)
         timed_out = await view.wait()
-    
-        # Check why we stopped waiting
-        if timed_out:
-            await interaction.followup.send("Selection timed out. Please try again.", ephemeral=True)
-            return
+        if await EventMgr.timeout_check(timed_out, interaction): return
         
         if view.confirmed:
             # Save to database
@@ -142,6 +130,8 @@ class EventMgr(commands.Cog):
             # await interaction.edit_original_response(content="No event created",view=None)
             view = SimpleMessageView(f"No event created.")
             await interaction.edit_original_response(view=view)
+
+        self.event_list = await refresh_event_list()
 
         # # Testing
         # event = test_event()
