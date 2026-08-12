@@ -8,7 +8,8 @@ from src.fzd_db import (
     add_user_to_division_sql,
     add_user_to_team_sql,
     remove_user_from_division_sql,
-    remove_user_from_team_sql
+    remove_user_from_team_sql,
+    reg_log_entry
 )
 from src.utils.view_utils import DivTeam
 
@@ -57,7 +58,9 @@ async def get_registration_events_from_db(interaction: discord.Interaction):
     return db_user_id, reg_event_dict, user_event_dict
 
 
-async def registration_update_db(db_user_id: int, div_team_str: str, 
+async def registration_update_db(db_user_id: int,
+                                 scheduled_event_id: int, 
+                                 div_team_str: str, 
                                  add_div_team_id: int = None, 
                                  rm_div_team_id: int = None):
     """ Adds, removes, or edits a division/team regisration depending on whether
@@ -66,21 +69,26 @@ async def registration_update_db(db_user_id: int, div_team_str: str,
     # Must have at least one optional argument
     if not any([add_div_team_id, rm_div_team_id]):
         raise ValueError("You must provide 'add_div_team_id', 'rm_div_team_id', or both.")
-
-    # Need to know whether the event has divisions or teams
-    solo_div_team_id = [add_div_team_id if add_div_team_id is not None else rm_div_team_id][0]
     
     async with get_db_connection() as db:
         match div_team_str:
             case DivTeam.DIVISION:
                 if rm_div_team_id:
                     await remove_user_from_division_sql(db, db_user_id, rm_div_team_id)
+                    await reg_log_entry(
+                        db, db_user_id, scheduled_event_id, DivTeam.DIVISION, rm_div_team_id, "withdraw")
                 if add_div_team_id:
                     await add_user_to_division_sql(db, db_user_id, add_div_team_id)
+                    await reg_log_entry(
+                        db, db_user_id, scheduled_event_id, DivTeam.DIVISION, add_div_team_id, "join")
             case DivTeam.TEAM:
                 if rm_div_team_id:
                     await remove_user_from_team_sql(db, db_user_id, rm_div_team_id)
+                    await reg_log_entry(
+                        db, db_user_id, scheduled_event_id, DivTeam.TEAM, rm_div_team_id, "withdraw")
                 if add_div_team_id:
                     await add_user_to_team_sql(db, db_user_id, add_div_team_id)
+                    await reg_log_entry(
+                        db, db_user_id, scheduled_event_id, DivTeam.TEAM, add_div_team_id, "join")
             case _:
                 raise ValueError(f"Event must have either divisions or teams, not neither.")

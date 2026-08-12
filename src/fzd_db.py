@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
 import aiomysql
+import asyncio
 
 from src.settings import get_settings
 
@@ -299,8 +300,6 @@ async def get_event_schedule(db):
     """Executes sql process query to get scheduled events in future"""
     sql_events = "SELECT event, utc_start, utc_end FROM vw_list_scheduled_events"
     events = await execute_query(db, sql_events, params=None, fetch="all", isProc=False)
-    # print(events)
-    # print(type(events))
     return events
 
 
@@ -331,7 +330,6 @@ async def get_registration_events(db) -> list[dict] | None:
                         """
                        )
     reg_event_dict = await execute_query(db, sql_getregevents, params=None, fetch="all", isProc=False)
-    # print(f"{reg_event_dict=}")
     if reg_event_dict:
         return reg_event_dict
     else:
@@ -768,3 +766,26 @@ async def get_div_team_number(db, div_team: Literal["division","team"], id: int)
         return None
     else:
         return count
+
+
+async def reg_log_entry(db, db_user_id: int, scheduled_event_id: int, 
+                        div_team: Literal["division","team"], 
+                        div_team_id: int, action: Literal["join","withdraw"]) -> None:
+    """ Creates log entry in database.
+    """
+    match div_team:
+        case "division":
+            d_id = div_team_id
+            t_id = None
+        case "team":
+            d_id = None
+            t_id = div_team_id
+        case _:
+            raise ValueError(f"'div_team' must be either 'division' or 'team', not {div_team}")        
+
+    sql_add_log_entry = """ INSERT INTO event_registration_log 
+                            (scheduled_event_id, user_id, action, division_id, team_id)
+                            VALUES (%s, %s, %s, %s, %s)
+                        """
+    params = (scheduled_event_id, db_user_id, action, d_id, t_id,)
+    await execute_query(db, sql_add_log_entry, params=params, fetch=None, isProc=False)

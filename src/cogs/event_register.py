@@ -136,6 +136,10 @@ class EventRegister(commands.Cog):
                     next_view = task2.result()
 
                 case NextStep.MENU:
+                    div_team_str = None
+                    selected_event = None
+                    div_team_id = None
+                    new_div_team_id = None
                     # Send register menu message
                     menu_view = RegisterMenuView(events, user)
                     await interaction.edit_original_response(view=menu_view)
@@ -206,9 +210,12 @@ class EventRegister(commands.Cog):
                         # Confirmation canceled. Reset loop variables.
                         selected_event = None
                         div_team_id = None
+                        new_div_team_id = None
+
                     else:
                         # Update database to add/change user's division/team.
                         await registration_update_db(db_user_id=user.db_id, 
+                                                scheduled_event_id=selected_event.scheduled_event_id,
                                                 div_team_str=div_team_str,
                                                 add_div_team_id=new_div_team_id, 
                                                 rm_div_team_id=div_team_id)
@@ -228,9 +235,11 @@ class EventRegister(commands.Cog):
                         # Confirmation canceled. Reset loop variables.
                         selected_event = None
                         div_team_id = None
+                        new_div_team_id = None
                     else:
                         # Update database to remove user from division/team.
                         await registration_update_db(db_user_id=user.db_id, 
+                                                scheduled_event_id=selected_event.scheduled_event_id,
                                                 div_team_str=div_team_str,
                                                 rm_div_team_id=div_team_id)
                         print(f"{interaction.user.name} removed from {selected_event.event_name}, {div_team_str} {div_team_id}")

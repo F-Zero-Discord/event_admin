@@ -384,7 +384,6 @@ class ConfirmView(ui.LayoutView):
 
         div_team_str = event.div_or_team()
 
-        print(f"div_team_id: {div_team_id}")
         # get division/team name
         match div_team_str:
             case DivTeam.DIVISION:
