@@ -72,7 +72,7 @@ class EventMgr(commands.Cog):
         database_load_time = perf_counter() - start
         print(f"Initial database calls complete: {database_load_time:.4f} seconds")
         next_view = NextStep.MENU
-        first_message_response = TRUE
+        first_message_response = True
 
         # Get scheduled_event_id, name, and start time for all registration events
         ...
