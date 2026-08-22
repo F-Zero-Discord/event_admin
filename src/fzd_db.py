@@ -751,6 +751,7 @@ async def create_update_registration_period(db,
         sql_fetch_id = "SELECT LAST_INSERT_ID() AS id"
         reg_period_id = await execute_query(db, sql_fetch_id, params=None, fetch="one", isProc=False)
         return reg_period_id["id"]
+
     
 async def get_div_team_number(db, div_team: Literal["division","team"], id: int):
     """ Get the number of participants assigned to a division/team.
@@ -789,3 +790,168 @@ async def reg_log_entry(db, db_user_id: int, scheduled_event_id: int,
                         """
     params = (scheduled_event_id, db_user_id, action, d_id, t_id,)
     await execute_query(db, sql_add_log_entry, params=params, fetch=None, isProc=False)
+
+# # Shouldn't be needed. Superceded by get_private_prix_options.
+# async def get_prix_options(db) -> list[dict]:
+#     """ Gets the full list of prix options from the database.
+#     """
+#     sql_get_prix_list = """ SELECT id, name
+#                             FROM vw_prix_options
+#                         """
+#     prix_dict = await execute_query(db, sql_get_prix_list, params=None, fetch="all", isProc=False)
+#     return prix_dict
+
+
+async def update_event_race_options(db, scheduled_event_id: int, race_json: str) -> int:
+    """ On Duplicate SQL needed to preserve existing primary key and not auto-increment it
+    """
+    sql_update_race_options = """ INSERT INTO events_scheduled_config
+                                        (scheduled_event_id, prix_options)
+                                    VALUES (%s, %s)
+                                    ON DUPLICATE KEY UPDATE 
+                                        prix_options = %s;
+                                """
+    params = (scheduled_event_id, race_json, race_json,)
+    await execute_query(db, sql_update_race_options, params=params, fetch=None, isProc=False)
+
+
+async def get_private_prix_options(db) -> dict:
+    """ Output dictionary format:
+        - id (int)
+        - name (str)
+        - mode (str)
+        - tickets (int)
+    """
+    sql_get_private_prix = """ SELECT
+                                    g.id AS db_id,
+                                    g.name AS name,
+                                    g.mode AS mode,
+                                    gp.tickets AS tickets
+                                FROM grand_prix g
+                                CROSS JOIN game_modes gp ON gp.short_name = 'GP'
+
+                                UNION ALL
+
+                                SELECT 
+                                    m.id AS db_id,
+                                    m.name AS name,
+                                    m.mode AS mode,
+                                    m.tickets AS tickets
+                                FROM game_modes m
+                                WHERE m.short_name IN ('99', 'Pro', 'TB', 'cMP', 'MP');
+                            """
+    prix_dict = await execute_query(db, sql_get_private_prix, params=None, fetch="all", isProc=False)
+
+    return prix_dict
+
+
+async def get_public_prix_options(db) -> dict:
+    """ Output dictionary format:
+        - id (int)
+        - name (str)
+        - mode (str)
+        - tickets (int)
+    """
+    sql_get_private_prix = """ SELECT
+                                    g.id AS db_id,
+                                    g.name AS name,
+                                    g.mode AS mode,
+                                    gp.tickets AS tickets
+                                FROM grand_prix g
+                                CROSS JOIN game_modes gp ON gp.short_name = 'GP'
+
+                                UNION ALL
+
+                                SELECT 
+                                    m.id AS db_id,
+                                    m.name AS name,
+                                    m.mode AS mode,
+                                    m.tickets AS tickets
+                                FROM game_modes m
+                                WHERE m.short_name IN ('cMP', 'MP', 'WT', 'mWT');
+                            """
+    prix_dict = await execute_query(db, sql_get_private_prix, params=None, fetch="all", isProc=False)
+
+    return prix_dict
+
+
+async def get_race_config_db(db, scheduled_event_id):
+    """
+    """
+    sql_get_race_config = """   SELECT DISTINCT
+                                    jt.race_id AS db_id,
+                                    COALESCE(gm.name, gp.name) AS name
+                                FROM events_scheduled_config esc
+                                -- 1. Unpack all db_id values from the JSON array
+                                CROSS JOIN JSON_TABLE(
+                                    esc.prix_options,
+                                    '$[*]' COLUMNS (
+                                        race_id INT PATH '$.db_id'
+                                    )
+                                ) AS jt
+                                -- 2. Try to match against game_mode
+                                LEFT JOIN game_modes gm 
+                                    ON gm.id = jt.race_id
+                                -- 3. Try to match against grand_prix
+                                LEFT JOIN grand_prix gp 
+                                    ON gp.id = jt.race_id
+                                WHERE esc.scheduled_event_id = %s -- Replace with your event filter
+                                -- 4. Filter out any IDs that didn't match either table
+                                AND (gm.id IS NOT NULL OR gp.id IS NOT NULL);
+                            """
+    params = (scheduled_event_id,)
+    race_dict = await execute_query(db, sql_get_race_config, params=params, fetch="all", isProc=False)
+    return race_dict
+
+
+async def update_event_machines(db, 
+        config_id: int, scheduled_event_id: int, machine_json: str) -> int:
+    """ On Duplicate SQL needed to preserve existing primary key and not auto-increment it
+    """
+    sql_update_machines = """INSERT INTO events_scheduled_config
+                            (id, scheduled_event_id, machine_options)
+                            VALUES (%s, %s, %s)
+                            ON DUPLICATE KEY UPDATE 
+                            machine_options = %s;
+                        """
+    params = (config_id, scheduled_event_id, machine_json, machine_json,)
+    await execute_query(db, sql_update_machines, params=params, fetch=None, isProc=False)
+
+    sql_fetch_id = "SELECT LAST_INSERT_ID() AS id"
+    config_db_id = await execute_query(db, sql_fetch_id, params=None, fetch="one", isProc=False)
+
+    return config_db_id
+
+
+async def get_machine_config_db(db, scheduled_event_id: int) -> tuple[int, dict]:
+    """ Get config_id and json string of machine data from database.
+    """
+    sql_get_config_id = """ SELECT id AS config_id
+                            FROM events_scheduled_config
+                            WHERE scheduled_event_id = %s
+                        """
+    params = (scheduled_event_id,)
+    config_dict = await execute_query(db, sql_get_config_id, params=params, fetch="one", isProc=False)
+
+    sql_grab_machines = """ SELECT DISTINCT
+                                m.id,
+                                m.name
+                            FROM events_scheduled_config esc
+                            -- Extract 'db_id' from each object in the array
+                            CROSS JOIN JSON_TABLE(
+                                esc.machine_options,
+                                '$[*]' COLUMNS (
+                                    machine_id INT PATH '$.db_id'
+                                )
+                            ) AS jt
+                            JOIN machines m 
+                                ON m.id = jt.machine_id
+                            WHERE esc.scheduled_event_id = %s;
+                        """
+    params = (scheduled_event_id,)
+    m_dict = await execute_query(db, sql_grab_machines, params=params, fetch="all", isProc=False)
+
+    if config_dict:
+        return config_dict["config_id"], m_dict
+    else:
+        return None, m_dict
