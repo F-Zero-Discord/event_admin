@@ -740,7 +740,6 @@ async def create_update_registration_period(db,
                                 (scheduled_event_id, registration_open, registration_close)
                                 VALUES 
                                 (%s, %s, %s);
-                                SELECT LAST_INSERT_ID();
                             """
         params = (scheduled_event_id, 
                   reg_open.strftime("%Y-%m-%d %H:%M:%S") if reg_open is not None else None, 
@@ -790,6 +789,120 @@ async def reg_log_entry(db, db_user_id: int, scheduled_event_id: int,
                         """
     params = (scheduled_event_id, db_user_id, action, d_id, t_id,)
     await execute_query(db, sql_add_log_entry, params=params, fetch=None, isProc=False)
+
+
+async def get_stats_99_options_db(db) -> tuple[dict, dict]:
+    """ Gets two stats option sets from the database.
+    """
+    sql_get_ggp_result_options = """ SELECT * FROM stats_ggp_99;"""
+    sql_get_recent_majors = """ SELECT * FROM stats_recent_99;"""
+    ggp_result_options = await execute_query(db, sql_get_ggp_result_options, params=None, fetch=None, isProc=False)
+    ggp_recent_options = await execute_query(db, sql_get_recent_majors, params=None, fetch=None, isProc=False)
+
+    return ggp_result_options, ggp_recent_options
+
+
+async def save_user_stats(db, user_stats) -> None:
+    """
+    """
+    sql_save_stats = """ INSERT INTO user_stats (
+                            user_id,
+                            scheduled_event_id,
+                            best_result_id,
+                            most_recent_id,
+                            machine_id,
+                            races_regular,
+                            wins_regular,
+                            races_pro,
+                            wins_pro,
+                            races_gp,
+                            wins_gp,
+                            highest_score_tb)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON DUPLICATE KEY UPDATE
+                            best_result_id = VALUES(best_result_id),
+                            most_recent_id = VALUES(most_recent_id),
+                            machine_id = VALUES(machine_id),
+                            races_regular = VALUES(races_regular),
+                            wins_regular = VALUES(wins_regular),
+                            races_pro = VALUES(races_pro),
+                            wins_pro = VALUES(wins_pro),
+                            races_gp = VALUES(race_gp),
+                            wins_gp = VALUES(wins_gp),
+                            highest_score_tb = VALUES(highest_score_tb);
+                        """
+    params = (user_stats.user_id,
+              user_stats.scheduled_event_id,
+              user_stats.best_result_id,
+              user_stats.most_recent_id,
+              user_stats.machine_id,
+              user_stats.races_regular,
+              user_stats.wins_regular,
+              user_stats.races_pro,
+              user_stats.wins_pro,
+              user_stats.races_gp,
+              user_stats.wins_gp,
+              user_stats.highest_score_tb,
+              )
+    await execute_query(db, sql_save_stats, params=params, fetch=None, isProc=False)
+
+
+async def get_users_most_recent_stats(db, user_id):
+    """
+    """
+    sql_recent_user_stats = """ WITH RecordsVar AS (
+                                    SELECT *,
+                                        ROW_NUMBER() OVER (
+                                            PARTITION BY user_id ORDER BY created_dt DESC) as rn
+                                    FROM user_stats
+                                )
+                                SELECT *
+                                FROM RecordsVar
+                                WHERE rn = 1 AND user_id = %s;
+                            """
+    params = (user_id,)
+    user_stats_dict = execute_query(db, sql_recent_user_stats, params=params, fetch="one", isProc=False)
+
+    return user_stats_dict
+
+
+async def get_user_stats(db, user_id, scheduled_event_id: int):
+    """ Get user stats for a user_id and a scheduled_event_id if they exist;
+        or if not, get the most recent user's stats; or if not, return None.
+        Dictionary keys:
+        - id (primary key, unused)
+        - user_id (char)
+        - scheduled_event_id (int)
+        - best_result_id (int NULL)	
+        - most_recent_id (int NULL)	
+        - machine_id (int NULL)
+        - races_regular	(int NULL)
+        - wins_regular (int NULL)
+        - races_pro (int NULL)
+        - wins_pro (int NULL)
+        - races_gp (int NULL)
+        - wins_gp (int NULL)
+        - highest_score_tb (int NULL)
+        - created_dt (datetime, unused)
+    """
+    # Grab user_stats by user_id and scheduled_event_id:
+    sql_get_stats_1 =   """ SELECT * 
+                            FROM user_stats
+                            WHERE user_stats.user_id = %s
+                                AND user_stats.scheduled_event_id = %s
+                        """
+    params = (user_id, scheduled_event_id,)
+    user_stats_dict = execute_query(db, sql_get_stats_1, params=params, fetch="one", isProc=False)
+
+    if not user_stats_dict:
+        # Grab most recent user stats:
+        user_stats_dict = get_users_most_recent_stats(db, user_id)
+
+    if not user_stats_dict:
+        return None
+    else:
+        return user_stats_dict
+
 
 # # Shouldn't be needed. Superceded by get_private_prix_options.
 # async def get_prix_options(db) -> list[dict]:

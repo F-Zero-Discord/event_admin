@@ -6,9 +6,11 @@ from discord.ext import commands
 from src.settings import get_settings
 from src.fzd_db import (
     get_db_connection, 
-    get_registration_events
+    get_registration_events,
+    get_machines,
+    get_stats_99_options_db
 )
-from src.utils.event_class import Event, UserRegistrations
+from src.utils.event_class import Event, UserRegistrations, UserStats
 from src.utils.view_utils import NextStep, DivTeam
 from src.utils.db_utils import refresh_event_list, registration_update_db
 from src.views.register_views import (
@@ -20,6 +22,9 @@ from src.views.register_views import (
     ConfirmView,
     ConfirmWithdrawlView,
     ExitView
+)
+from src.views.stats_menu_views import (
+        StatViewHistory99,
 )
 
 
@@ -120,6 +125,8 @@ class EventRegister(commands.Cog):
         div_team_str: DivTeam | None = None
         div_team_id: int | None = None
         new_div_team_id: int | None = None
+        user_id: str = interaction.user.name
+        user_stats: UserStats | None = None
         next_view = NextStep.LOADING
 
         # View loop
@@ -163,6 +170,30 @@ class EventRegister(commands.Cog):
 
                             # String to identify if the event supports divisions or teams.
                             div_team_str = selected_event.div_or_team()
+
+                case NextStep.STATS99:
+                    async with get_db_connection() as db:
+                        machine_options = await get_machines(db)
+                        ggp_options, recent_options = await get_stats_99_options_db(db)
+                        user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
+                    stats99_view = StatViewHistory99(ggp_options, recent_options, machine_options)
+                    await interaction.edit_original_response(view=stats99_view)
+                    timed_out = await stats99_view.wait()
+                    if await EventRegister.timeout_check(timed_out, interaction): return
+                    user_stats = stats99_view.user_stats
+
+                    # View to allow expected machine selection
+
+                case NextStep.STATSCLASSIC:
+                    async with get_db_connection() as db:
+                        machine_options = await get_machines(db)
+                        ggp_options, recent_options = await get_stats_99_options_db(db)
+                        user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
+                    statsclassic_view = StatViewHistoryClassic(machine_options)
+                    await interaction.edit_original_response(view=statsclassic_view)
+                    timed_out = await statsclassic_view.wait()
+                    if await EventRegister.timeout_check(timed_out, interaction): return
+                    user_stats = statsclassic_view.user_stats
 
                 case NextStep.ADD:
                     div_team_view = DivTeamAddView(selected_event)

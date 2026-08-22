@@ -7,6 +7,8 @@ class NextStep(StrEnum):
     MENU = "menu"
     ADD = "add"
     EDIT = "edit"
+    STATS99 = "stats_99"
+    STATSCLASSIC = "stats_classic"
     CONFIRM = "confirm"
     WITHDRAW_CONF = "withdraw_conf"
     OPTIONMENU = "option_menu"
