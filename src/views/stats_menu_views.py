@@ -15,11 +15,12 @@ class Race99Modal(ui.Modal):
         self.parent_view = parent_view
         super().__init__(title=f"Provide your race statistics.")
 
-        default_99_entries = ""
-        default_99_wins = ""
+        default_99_entries = self.parent_view.user_stats.races_regular
+        default_99_wins = self.parent_view.user_stats.wins_regular
 
+        self.add_item(ui.TextDisplay("Under 'F-ZERO 99 CAREER STATS', what is your 'Total Race Entries'?"))
         self.races_99_input = ui.Label(
-            text="Under 'F-ZERO 99 CAREER STATS', what is your 'Total Race Entries'?",
+            text="Entries",
             component=ui.TextInput(
                 default=default_99_entries,
                 style=discord.TextStyle.short,
@@ -29,8 +30,9 @@ class Race99Modal(ui.Modal):
         )
         self.add_item(self.races_99_input)
 
+        self.add_item(ui.TextDisplay("Under 'F-ZERO 99 CAREER STATS', what is your 'Total Wins'?"))
         self.wins_99_input = ui.Label(
-            text="Under 'F-ZERO 99 CAREER STATS', what is your 'Total Wins'?",
+            text="Wins",
             component=ui.TextInput(
                 default=default_99_wins,
                 style=discord.TextStyle.short,
@@ -42,13 +44,69 @@ class Race99Modal(ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction):
         # Check for valid input
-        if not self.races_99_input.value.isnumeric() or not self.wins_99_input.isnumeric():
+        if not self.races_99_input.component.value.isnumeric() or not self.wins_99_input.component.value.isnumeric():
             raise ValueError(
-                f"'Races' and 'Wins' need to be numeric, not {self.races_99_input.value} and {self.wins_99_input}.")
+                f"'Races' and 'Wins' need to be numeric, not {self.races_99_input.component.value} and {self.wins_99_input.component.value}.")
         else:
-            self.parent_view.user_stats.races_99 = int(self.races_99_input.value)
-            self.parent_view.user_stats.wins_99 = int(self.wins_99_input.value)
-            self.component_status_manager(self)
+            self.parent_view.user_stats.races_regular = int(self.races_99_input.component.value)
+            self.parent_view.user_stats.wins_regular = int(self.wins_99_input.component.value)
+            self.parent_view.component_status_manager()
+            await interaction.response.edit_message(view=self.parent_view)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        # This prints the error straight to your terminal console
+        print(f"Error in modal {self.title}: {error}")
+        
+        # It is highly recommended to notify the user as well
+        if not interaction.response.is_done():
+            await interaction.response.send_message(
+                "Something went wrong while processing your request.", 
+                ephemeral=True
+            )
+
+
+class RaceClassicModal(ui.Modal):
+    def __init__(self, parent_view):
+        self.parent_view = parent_view
+        super().__init__(title=f"Provide your race statistics.")
+
+        default_classic_entries = self.parent_view.user_stats.races_regular
+        default_classic_wins = self.parent_view.user_stats.wins_regular
+
+        self.add_item(ui.TextDisplay("Under 'CLASSIC CAREER STATS', what is your 'Total Race Entries'?"))
+        self.races_classic_input = ui.Label(
+            text="Entries",
+            component=ui.TextInput(
+                default=default_classic_entries,
+                style=discord.TextStyle.short,
+                max_length=6,
+                required=True,
+            )
+        )
+        self.add_item(self.races_classic_input)
+
+        self.add_item(ui.TextDisplay("Under 'CLASSIC CAREER STATS', what is your 'Total Wins'?"))
+        self.wins_classic_input = ui.Label(
+            text="Wins",
+            component=ui.TextInput(
+                default=default_classic_wins,
+                style=discord.TextStyle.short,
+                max_length=6,
+                required=True,
+            )
+        )
+        self.add_item(self.wins_classic_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        # Check for valid input
+        if not self.races_classic_input.component.value.isnumeric() or not self.wins_classic_input.component.value.isnumeric():
+            raise ValueError(
+                f"'Races' and 'Wins' need to be numeric, not {self.races_classic_input.component.value} and {self.wins_classic_input.component.value}.")
+        else:
+            self.parent_view.user_stats.races_regular = int(self.races_classic_input.component.value)
+            self.parent_view.user_stats.wins_regular = int(self.wins_classic_input.component.value)
+            self.parent_view.component_status_manager()
+            await interaction.response.edit_message(view=self.parent_view)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         # This prints the error straight to your terminal console
@@ -67,12 +125,12 @@ class RaceGPModal(ui.Modal):
         self.parent_view = parent_view
         super().__init__(title=f"Provide your race statistics.")
 
-        default_gp_races = ""
-        default_gp_wins = ""
+        default_gp_races = self.parent_view.user_stats.races_gp
+        default_gp_wins = self.parent_view.user_stats.wins_gp
 
-
+        self.add_item(ui.TextDisplay("Under 'GRAND PRIX CAREER STATS', what is your 'Total Race Entries'?"))
         self.races_gp_input = ui.Label(
-            text="Under 'GRAND PRIX CAREER STATS', what is your 'Total Race Entries'?",
+            text="Entries",
             component=ui.TextInput(
                 default=default_gp_races,
                 style=discord.TextStyle.short,
@@ -82,8 +140,9 @@ class RaceGPModal(ui.Modal):
         )
         self.add_item(self.races_gp_input)
 
+        self.add_item(ui.TextDisplay("Under 'GRAND PRIX CAREER STATS', what is your 'Total Wins'?"))
         self.wins_gp_input = ui.Label(
-            text="Under 'GRAND PRIX CAREER STATS', what is your 'Total Wins'?",
+            text="Wins",
             component=ui.TextInput(
                 default=default_gp_wins,
                 style=discord.TextStyle.short,
@@ -95,13 +154,14 @@ class RaceGPModal(ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction):
         # Check for valid input
-        if not self.races_99_input.value.isnumeric() or not self.wins_99_input.isnumeric():
+        if not self.races_gp_input.component.value.isnumeric() or not self.wins_gp_input.component.value.isnumeric():
             raise ValueError(
-                f"'Races' and 'Wins' need to be numeric, not {self.races_99_input.value} and {self.wins_99_input}.")
+                f"'Races' and 'Wins' need to be numeric, not {self.races_gp_input.component.value} and {self.wins_gp_input.component.value}.")
         else:
-            self.parent_view.user_stats.races_gp = int(self.races_gp_input.value)
-            self.parent_view.user_stats.wins_gp = int(self.wins_gp_input.value)
-            self.component_status_manager(self)
+            self.parent_view.user_stats.races_gp = int(self.races_gp_input.component.value)
+            self.parent_view.user_stats.wins_gp = int(self.wins_gp_input.component.value)
+            self.parent_view.component_status_manager()
+            await interaction.response.edit_message(view=self.parent_view)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         # This prints the error straight to your terminal console
@@ -120,11 +180,12 @@ class RaceProModal(ui.Modal):
         self.parent_view = parent_view
         super().__init__(title=f"Provide your race statistics.")
 
-        default_pro_races = ""
-        default_pro_wins = ""
+        default_pro_races = self.parent_view.user_stats.races_pro
+        default_pro_wins = self.parent_view.user_stats.wins_pro
 
+        self.add_item(ui.TextDisplay("Under 'PRO TRACKS CAREER STATS', what is your 'Total Race Entries'?"))
         self.races_pro_input = ui.Label(
-            text="Under 'PRO TRACKS CAREER STATS', what is your 'Total Race Entries'?",
+            text="Entries",
             component=ui.TextInput(
                 default=default_pro_races,
                 style=discord.TextStyle.short,
@@ -134,8 +195,9 @@ class RaceProModal(ui.Modal):
         )
         self.add_item(self.races_pro_input)
 
+        self.add_item(ui.TextDisplay("Under 'PRO TRACKS CAREER STATS', what is your 'Total Wins'?"))
         self.wins_pro_input = ui.Label(
-            text="Under 'PRO TRACKS CAREER STATS', what is your 'Total Wins'?",
+            text="Wins",
             component=ui.TextInput(
                 default=default_pro_wins,
                 style=discord.TextStyle.short,
@@ -147,13 +209,14 @@ class RaceProModal(ui.Modal):
 
     async def on_submit(self, interaction: discord.Interaction):
         # Check for valid input
-        if not self.races_99_input.value.isnumeric() or not self.wins_99_input.isnumeric():
+        if not self.races_pro_input.component.value.isnumeric() or not self.wins_pro_input.component.value.isnumeric():
             raise ValueError(
-                f"'Races' and 'Wins' need to be numeric, not {self.races_99_input.value} and {self.wins_99_input}.")
+                f"'Races' and 'Wins' need to be numeric, not {self.races_pro_input.component.value} and {self.wins_pro_input.component.value}.")
         else:
-            self.parent_view.user_stats.races_pro = int(self.races_pro_input.value)
-            self.parent_view.user_stats.wins_pro = int(self.wins_pro_input.value)
-            self.component_status_manager(self)
+            self.parent_view.user_stats.races_pro = int(self.races_pro_input.component.value)
+            self.parent_view.user_stats.wins_pro = int(self.wins_pro_input.component.value)
+            self.parent_view.component_status_manager()
+            await interaction.response.edit_message(view=self.parent_view)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
         # This prints the error straight to your terminal console
@@ -188,32 +251,37 @@ class StatViewHistory99(ui.LayoutView):
 
         self.container.add_item(ui.TextDisplay(content=best_result_text))
         best_selection = self.GGPSelection(self, ggp_dict)
-        self.container.add_item(best_selection)
+        self.container.add_item(ui.ActionRow(best_selection))
 
         self.container.add_item(ui.TextDisplay(content=most_recent_text))
         recent_selection = self.RecentSelection(self,recent_dict)
-        self.container.add_item(recent_selection)
+        self.container.add_item(ui.ActionRow(recent_selection))
 
-        self.i99_stat_text = f"F-Zero 99 Career Stats\n\tTotal Races: {
-            user_stats.races_regular if user_stats.races_regular else 'None'}/n/t{
-                user_stats.wins_regular if user_stats.wins_regular else 'None'}"
-        self.i99_stat_button = GenericButton(self)
-        self.i99_stats_section = ui.Section(self.i99_stat_text, accessory=self.i99_stat_button)
-        self.container.add_item(self.i99_stats_section)
+        self.container_middle = ui.Container()
+        self.component_status_manager()
 
-        self.pro_stat_text = f"Pro Tracks Career Stats\n\tTotal Races: {
-            user_stats.races_pro if user_stats.races_pro else 'None'}/n/t{
-                user_stats.wins_pro if user_stats.wins_pro else 'None'}"
-        self.pro_stat_button = GenericButton(self)
-        self.pro_stats_section = ui.Section(self.pro_stat_text, accessory=self.pro_stat_button)
-        self.container.add_item(self.pro_stats_section)
+        self.container_bottom = ui.Container()
+        # Build the Continue button section
+        self.container_bottom.add_item(ui.Separator(spacing=discord.SeparatorSpacing.small))
+        self.continue_button = GenericButton(parent_view=self, 
+                                        selection_id=1, 
+                                        button_label="Continue", 
+                                        button_color=discord.ButtonStyle.green, 
+                                        button_disabled=False, 
+                                        next_step=NextStep.NULL
+                                          )
+        self.back_button = GenericButton(parent_view=self, 
+                                        selection_id=None, 
+                                        button_label="Back", 
+                                        button_color=discord.ButtonStyle.blurple, 
+                                        button_disabled=False, 
+                                        next_step=NextStep.MENU
+                                            )
+        self.container_bottom.add_item(ui.ActionRow(self.back_button, self.continue_button))
 
-        self.gp_stat_text = f"Grand Prix Career Stats\n\tTotal Races: {
-            user_stats.races_gp if user_stats.races_gp else 'None'}/n/t{
-                user_stats.wins_gp if user_stats.wins_gp else 'None'}"
-        self.gp_stat_button = GenericButton(self)
-        self.gp_stats_section = ui.Section(self.gp_stat_text, accessory=self.gp_stat_button)
-        self.container.add_item(self.gp_stats_section)
+        self.add_item(self.container)
+        self.add_item(self.container_middle)
+        self.add_item(self.container_bottom)
 
 
     #################################
@@ -226,21 +294,22 @@ class StatViewHistory99(ui.LayoutView):
 
             options = []
             for ggp_dict in ggp_dict_list:
-                options.append(discord.SelectOption(label=ggp_dict["name"], 
-                                        description=None, 
-                                        value=ggp_dict["value"]
+                options.append(discord.SelectOption(label=ggp_dict["best_result"], 
+                                        description=None,
+                                        default=(self.parent_view.user_stats.best_result_id == ggp_dict["id"]),
+                                        value=ggp_dict["id"]
                 ))
             super().__init__(options=options)
 
         async def callback(self, interaction: discord.Interaction):
             # Assign output to class variable
-            self.parent_view.best_result_id = int(self.values[0])
+            self.parent_view.user_stats.best_result_id = int(self.values[0])
 
             # Set default dropdown option to user's selection
             for option in self.options:
                 option.default = (int(option.value) == int(self.values[0]))
 
-            self.parent_view.set_status()
+            self.parent_view.component_status_manager()
             await interaction.response.edit_message(view=self.parent_view)
 
 
@@ -250,21 +319,22 @@ class StatViewHistory99(ui.LayoutView):
 
             options = []
             for recent_dict in recent_dict_list:
-                options.append(discord.SelectOption(label=recent_dict["name"], 
-                                        description=None, 
-                                        value=recent_dict["value"]
+                options.append(discord.SelectOption(label=recent_dict["most_recent"], 
+                                        description=None,
+                                        default=(self.parent_view.user_stats.most_recent_id == recent_dict["id"]),
+                                        value=recent_dict["id"]
                 ))
             super().__init__(options=options)
 
         async def callback(self, interaction: discord.Interaction):
             # Assign output to class variable
-            self.parent_view.most_recent_id = int(self.values[0])
+            self.parent_view.user_stats.most_recent_id = int(self.values[0])
 
             # Set default dropdown option to user's selection
             for option in self.options:
                 option.default = (int(option.value) == int(self.values[0]))
 
-            self.parent_view.set_status()
+            self.parent_view.component_status_manager()
             await interaction.response.edit_message(view=self.parent_view)
 
 
@@ -288,7 +358,7 @@ class StatViewHistory99(ui.LayoutView):
             for option in self.options:
                 option.default = (int(option.value) == int(self.values[0]))
 
-            self.parent_view.set_status()
+            self.parent_view.component_status_manager()
             await interaction.response.edit_message(view=self.parent_view)
 
 
@@ -320,7 +390,7 @@ class StatViewHistory99(ui.LayoutView):
             await interaction.response.send_modal(RaceGPModal(self.parent_view))
 
 
-    class ButtonGP(ui.Button):
+    class ButtonPro(ui.Button):
         def __init__(self, parent_view: ui.LayoutView):
             self.parent_view = parent_view
             super().__init__(label="Add", 
@@ -339,38 +409,133 @@ class StatViewHistory99(ui.LayoutView):
     def component_status_manager(self):
         """
         """
-        self.container.remove_item(self.i99_stats_section)
-        self.container.remove_item(self.pro_stats_section)
-        self.container.remove_item(self.gp_stats_section)
+        self.container_middle.clear_items()
 
-        self.i99_stat_text = f"F-Zero 99 Career Stats\n\tTotal Races: {
-            self.user_stats.races_regular if self.user_stats.races_regular else 'None'}/n/t{
-                self.user_stats.wins_regular if self.user_stats.wins_regular else 'None'}"
-        self.i99_stat_button = GenericButton(self)
+        button99_label = "Add"
+        i99_race_text = "None"
+        i99_win_text = "None"
+        if self.user_stats.races_regular:
+            button99_label = "Edit"
+            i99_race_text = f"{self.user_stats.races_regular}"
+        if self.user_stats.wins_regular:
+            button99_label = "Edit"
+            i99_win_text = f"{self.user_stats.wins_regular}"
+        self.i99_stat_text = f"F-Zero 99 Career Stats\n\tTotal Races: {i99_race_text}\n\tTotal Wins: {i99_win_text}"
+        self.i99_stat_button = self.Button99(self)
+        self.i99_stat_button.label = button99_label
         self.i99_stats_section = ui.Section(self.i99_stat_text, accessory=self.i99_stat_button)
-        self.container.add_item(self.i99_stats_section)
 
-        self.pro_stat_text = f"Pro Tracks Career Stats\n\tTotal Races: {
-            self.user_stats.races_pro if self.user_stats.races_pro else 'None'}/n/t{
-                self.user_stats.wins_pro if self.user_stats.wins_pro else 'None'}"
-        self.pro_stat_button = GenericButton(self)
+        buttonpro_label = "Add"
+        pro_race_text = "None"
+        pro_win_text = "None"
+        if self.user_stats.races_pro:
+            buttonpro_label = "Edit"
+            pro_race_text = f"{self.user_stats.races_pro}"
+        if self.user_stats.wins_pro:
+            buttonpro_label = "Edit"
+            pro_win_text = f"{self.user_stats.wins_pro}"
+        self.pro_stat_text = f"Pro Tracks Career Stats\n\tTotal Races: {pro_race_text}\n\tTotal Wins: {pro_win_text}"
+        self.pro_stat_button = self.ButtonPro(self)
+        self.pro_stat_button.label = buttonpro_label
         self.pro_stats_section = ui.Section(self.pro_stat_text, accessory=self.pro_stat_button)
-        self.container.add_item(self.pro_stats_section)
 
-        self.gp_stat_text = f"Grand Prix Career Stats\n\tTotal Races: {
-            self.user_stats.races_gp if self.user_stats.races_gp else 'None'}/n/t{
-                self.user_stats.wins_gp if self.user_stats.wins_gp else 'None'}"
-        self.gp_stat_button = GenericButton(self)
+        buttongp_label = "Add"
+        gp_race_text = "None"
+        gp_win_text = "None"
+        if self.user_stats.races_gp:
+            buttongp_label = "Edit"
+            gp_race_text = f"{self.user_stats.races_gp}"
+        if self.user_stats.wins_gp:
+            buttongp_label = "Edit"
+            gp_win_text = f"{self.user_stats.wins_gp}"
+        self.gp_stat_text = f"Grand Prix Career Stats\n\tTotal Races: {gp_race_text}\n\tTotal Wins: {gp_win_text}"
+        self.gp_stat_button = self.ButtonGP(self)
+        self.gp_stat_button.label = buttongp_label
         self.gp_stats_section = ui.Section(self.gp_stat_text, accessory=self.gp_stat_button)
-        self.container.add_item(self.gp_stats_section)
+
+        self.container_middle.add_item(self.i99_stats_section)
+        self.container_middle.add_item(self.pro_stats_section)
+        self.container_middle.add_item(self.gp_stats_section)
 
 
 class StatViewHistoryClassic(ui.LayoutView):
-    def __init__(self, ggp_dict: dict, recent_dict: dict, user_stats: UserStats):
+    def __init__(self, user_stats: UserStats):
         super().__init__(timeout=300)
         self.next_step: NextStep = NextStep.NULL
         self.user_stats: UserStats = user_stats
 
         intro_text = "The following questions will help us determine which Skill Class you should race in. Please go to Workshop → Records in-game, then find the appropriate information."
 
+        self.container = ui.Container()
+        self.container.add_item(ui.TextDisplay(content="# Provide Your CLASSIC Statistics"))
+        self.container.add_item(ui.TextDisplay(content=intro_text))
+        self.container.add_item(ui.Separator(spacing=discord.SeparatorSpacing.small))
+
+        self.container_middle = ui.Container()
+        self.component_status_manager()
+
+        # Build the Continue button section
+        self.container_bottom = ui.Container()
+        self.container_bottom.add_item(ui.Separator(spacing=discord.SeparatorSpacing.small))
+        self.continue_button = GenericButton(parent_view=self, 
+                                        selection_id=1, 
+                                        button_label="Continue", 
+                                        button_color=discord.ButtonStyle.green, 
+                                        button_disabled=False, 
+                                        next_step=NextStep.NULL
+                                          )
+        self.back_button = GenericButton(parent_view=self, 
+                                        selection_id=None, 
+                                        button_label="Back", 
+                                        button_color=discord.ButtonStyle.blurple, 
+                                        button_disabled=False,
+                                        next_step=NextStep.MENU
+                                            )
+        self.container_bottom.add_item(ui.ActionRow(self.back_button, self.continue_button))
+
+        self.add_item(self.container)
+        self.add_item(self.container_middle)
+        self.add_item(self.container_bottom)
+
+
+    #################################
+    # Button subclasses
+    #################################
+
+    class ButtonClassic(ui.Button):
+        def __init__(self, parent_view: ui.LayoutView):
+            self.parent_view = parent_view
+            super().__init__(label="Add", 
+                            style=discord.ButtonStyle.green,
+                            disabled=False
+                        )
+        async def callback(self, interaction: discord.Interaction):
+            # open modal
+            await interaction.response.send_modal(RaceClassicModal(self.parent_view))
+
+
+    #################################
+    # Class utility methods
+    #################################
+
+    def component_status_manager(self):
+        """
+        """
+        self.container_middle.clear_items()
+
+        buttonclassic_label = "Add"
+        classic_race_text = "None"
+        classic_win_text = "None"
+        if self.user_stats.races_regular:
+            buttonclassic_label = "Edit"
+            classic_race_text = f"{self.user_stats.races_regular}"
+        if self.user_stats.wins_regular:
+            buttonclassic_label = "Edit"
+            classic_win_text = f"{self.user_stats.wins_regular}"
+        self.classic_stat_text = f"F-Zero 99 Career Stats\n\tTotal Races: {classic_race_text}\n\tTotal Wins: {classic_win_text}"
+        self.classic_stat_button = self.ButtonClassic(self)
+        self.classic_stat_button.label = buttonclassic_label
+        self.classic_stats_section = ui.Section(self.classic_stat_text, accessory=self.classic_stat_button)
+
+        self.container_middle.add_item(self.classic_stats_section)
         

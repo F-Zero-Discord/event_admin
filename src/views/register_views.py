@@ -339,7 +339,10 @@ class DivTeamEditView(ui.LayoutView):
             self.edit_button.selection_id = self.choice
 
         if self.choice == self.existing_div_team_id:
-            self.edit_button.disabled = True
+            # Ensuring this button is enabled, given that the user may 
+            #   have edited their statistics, and there is no connection 
+            #   between that view and this. 
+            self.edit_button.disabled = False
 
 
 class ConfirmView(ui.LayoutView):

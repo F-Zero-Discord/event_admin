@@ -12,7 +12,7 @@ from src.fzd_db import (
 )
 from src.utils.event_class import Event, UserRegistrations, UserStats
 from src.utils.view_utils import NextStep, DivTeam
-from src.utils.db_utils import refresh_event_list, registration_update_db
+from src.utils.db_utils import refresh_event_list, registration_update_db, get_or_create_db_user
 from src.views.register_views import (
     CancelView,
     LoadView,
@@ -25,6 +25,7 @@ from src.views.register_views import (
 )
 from src.views.stats_menu_views import (
         StatViewHistory99,
+        StatViewHistoryClassic
 )
 
 
@@ -101,6 +102,42 @@ class EventRegister(commands.Cog):
         return events, user
 
 
+    @staticmethod
+    async def get_stat_views(
+        interaction: discord.Interaction, 
+        selected_event: Event, 
+        user_id) -> UserStats:
+        """
+        """
+        match selected_event.mode:
+            case "99":
+                async with get_db_connection() as db:
+                    # machine_options = await get_machines(db)
+                    ggp_options, recent_options = await get_stats_99_options_db(db)
+                    user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
+                stats99_view = StatViewHistory99(ggp_options, recent_options, user_stats)
+                await interaction.edit_original_response(view=stats99_view)
+                timed_out = await stats99_view.wait()
+                if await EventRegister.timeout_check(timed_out, interaction): return
+                user_stats = stats99_view.user_stats
+                next_view = stats99_view.next_step
+
+            case "classic":
+                async with get_db_connection() as db:
+                    # machine_options = await get_machines(db)
+                    ggp_options, recent_options = await get_stats_99_options_db(db)
+                    user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
+                statsclassic_view = StatViewHistoryClassic(user_stats)
+                await interaction.edit_original_response(view=statsclassic_view)
+                timed_out = await statsclassic_view.wait()
+                if await EventRegister.timeout_check(timed_out, interaction): return
+                user_stats = statsclassic_view.user_stats
+                next_view = statsclassic_view.next_step
+
+        return user_stats, next_view
+
+
+
     """ Utility Methods """
     @staticmethod
     async def timeout_check(timed_out: bool, interaction: discord.Interaction):
@@ -125,7 +162,8 @@ class EventRegister(commands.Cog):
         div_team_str: DivTeam | None = None
         div_team_id: int | None = None
         new_div_team_id: int | None = None
-        user_id: str = interaction.user.name
+        async with get_db_connection() as db:
+            user_id: int = await get_or_create_db_user(db, interaction.user)
         user_stats: UserStats | None = None
         next_view = NextStep.LOADING
 
@@ -162,6 +200,11 @@ class EventRegister(commands.Cog):
                             if selected_event.has_solo_division:
                                 match next_view:
                                     case NextStep.CONFIRM:
+                                        user_stats, stats_next_view = await self.get_stat_views(interaction, selected_event, user_id)
+                                        if stats_next_view == NextStep.MENU:
+                                            next_view = stats_next_view
+                                            selected_event = None
+                                            continue
                                         new_div_team_id = selected_event.divisions[0].id
                                     case NextStep.WITHDRAW_CONF:
                                         div_team_id = selected_event.divisions[0].id
@@ -171,31 +214,12 @@ class EventRegister(commands.Cog):
                             # String to identify if the event supports divisions or teams.
                             div_team_str = selected_event.div_or_team()
 
-                case NextStep.STATS99:
-                    async with get_db_connection() as db:
-                        machine_options = await get_machines(db)
-                        ggp_options, recent_options = await get_stats_99_options_db(db)
-                        user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
-                    stats99_view = StatViewHistory99(ggp_options, recent_options, machine_options)
-                    await interaction.edit_original_response(view=stats99_view)
-                    timed_out = await stats99_view.wait()
-                    if await EventRegister.timeout_check(timed_out, interaction): return
-                    user_stats = stats99_view.user_stats
-
-                    # View to allow expected machine selection
-
-                case NextStep.STATSCLASSIC:
-                    async with get_db_connection() as db:
-                        machine_options = await get_machines(db)
-                        ggp_options, recent_options = await get_stats_99_options_db(db)
-                        user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
-                    statsclassic_view = StatViewHistoryClassic(machine_options)
-                    await interaction.edit_original_response(view=statsclassic_view)
-                    timed_out = await statsclassic_view.wait()
-                    if await EventRegister.timeout_check(timed_out, interaction): return
-                    user_stats = statsclassic_view.user_stats
-
                 case NextStep.ADD:
+                    user_stats, stats_next_view = await self.get_stat_views(interaction, selected_event, user_id)
+                    if stats_next_view == NextStep.MENU:
+                        next_view = stats_next_view
+                        selected_event = None
+                        continue
                     div_team_view = DivTeamAddView(selected_event)
                     await interaction.edit_original_response(view=div_team_view)
                     timed_out = await div_team_view.wait()
@@ -209,8 +233,13 @@ class EventRegister(commands.Cog):
                             new_div_team_id = None
                         case _:
                             new_div_team_id = div_team_view.choice
-                    
+
                 case NextStep.EDIT:
+                    user_stats, stats_next_view = await self.get_stat_views(interaction, selected_event, user_id)
+                    if stats_next_view == NextStep.MENU:
+                        next_view = stats_next_view
+                        selected_event = None
+                        continue
                     div_team_id = [user_reg["div_team_id"] for user_reg in user.registrations if user_reg["scheduled_event_id"] == selected_event.scheduled_event_id][0]
                     div_team_edit_view = DivTeamEditView(event=selected_event, 
                                                             existing_div_team_id=div_team_id)
@@ -242,6 +271,7 @@ class EventRegister(commands.Cog):
                         selected_event = None
                         div_team_id = None
                         new_div_team_id = None
+                        user_stats = None
 
                     else:
                         # Update database to add/change user's division/team.
@@ -251,7 +281,15 @@ class EventRegister(commands.Cog):
                                                 add_div_team_id=new_div_team_id, 
                                                 rm_div_team_id=div_team_id)
                         print(f"{interaction.user.name} added to {selected_event.event_name}, {div_team_str} {div_team_id}")
+                        await user_stats.save_user_stats()
+                        print(f"User stats of {interaction.user.name} for {selected_event.event_name} have been saved to the database.")
                         user = await EventRegister.get_user_reg_information(interaction)
+
+                        # Reset loop variables.
+                        selected_event = None
+                        div_team_id = None
+                        new_div_team_id = None
+                        user_stats = None
 
                 case NextStep.WITHDRAW_CONF:
                     withdraw_view = ConfirmWithdrawlView(selected_event, div_team_id)
@@ -267,6 +305,7 @@ class EventRegister(commands.Cog):
                         selected_event = None
                         div_team_id = None
                         new_div_team_id = None
+                        user_stats = None
                     else:
                         # Update database to remove user from division/team.
                         await registration_update_db(db_user_id=user.db_id, 
@@ -275,6 +314,12 @@ class EventRegister(commands.Cog):
                                                 rm_div_team_id=div_team_id)
                         print(f"{interaction.user.name} removed from {selected_event.event_name}, {div_team_str} {div_team_id}")
                         user = await EventRegister.get_user_reg_information(interaction)
+
+                        # Reset loop variables.
+                        selected_event = None
+                        div_team_id = None
+                        new_div_team_id = None
+                        user_stats = None
                     
         # For NextStep.LEAVE:
         await interaction.edit_original_response(view=ExitView())

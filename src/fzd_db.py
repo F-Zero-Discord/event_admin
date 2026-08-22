@@ -796,8 +796,8 @@ async def get_stats_99_options_db(db) -> tuple[dict, dict]:
     """
     sql_get_ggp_result_options = """ SELECT * FROM stats_ggp_99;"""
     sql_get_recent_majors = """ SELECT * FROM stats_recent_99;"""
-    ggp_result_options = await execute_query(db, sql_get_ggp_result_options, params=None, fetch=None, isProc=False)
-    ggp_recent_options = await execute_query(db, sql_get_recent_majors, params=None, fetch=None, isProc=False)
+    ggp_result_options = await execute_query(db, sql_get_ggp_result_options, params=None, fetch="all", isProc=False)
+    ggp_recent_options = await execute_query(db, sql_get_recent_majors, params=None, fetch="all", isProc=False)
 
     return ggp_result_options, ggp_recent_options
 
@@ -827,7 +827,7 @@ async def save_user_stats(db, user_stats) -> None:
                             wins_regular = VALUES(wins_regular),
                             races_pro = VALUES(races_pro),
                             wins_pro = VALUES(wins_pro),
-                            races_gp = VALUES(race_gp),
+                            races_gp = VALUES(races_gp),
                             wins_gp = VALUES(wins_gp),
                             highest_score_tb = VALUES(highest_score_tb);
                         """
@@ -847,21 +847,29 @@ async def save_user_stats(db, user_stats) -> None:
     await execute_query(db, sql_save_stats, params=params, fetch=None, isProc=False)
 
 
-async def get_users_most_recent_stats(db, user_id):
+async def get_users_most_recent_stats(db, user_id, mode: str) -> dict | None:
+    """ Gets the users most recent stats entry, given the mode ('99' or 'classic')
     """
-    """
-    sql_recent_user_stats = """ WITH RecordsVar AS (
-                                    SELECT *,
+    sql_recent_user_stats = """ WITH RankedStats AS (
+                                    SELECT 
+                                        us.*,
+                                        es.mode,
                                         ROW_NUMBER() OVER (
-                                            PARTITION BY user_id ORDER BY created_dt DESC) as rn
-                                    FROM user_stats
+                                            PARTITION BY us.user_id 
+                                            ORDER BY us.created_dt DESC
+                                        ) AS rn
+                                    FROM user_stats us
+                                    INNER JOIN events_scheduled es 
+                                        ON us.scheduled_event_id = es.id
+                                    WHERE us.user_id = %s 
+                                    AND es.mode = %s
                                 )
                                 SELECT *
-                                FROM RecordsVar
-                                WHERE rn = 1 AND user_id = %s;
+                                FROM RankedStats
+                                WHERE rn = 1;
                             """
-    params = (user_id,)
-    user_stats_dict = execute_query(db, sql_recent_user_stats, params=params, fetch="one", isProc=False)
+    params = (user_id, mode,)
+    user_stats_dict = await execute_query(db, sql_recent_user_stats, params=params, fetch="one", isProc=False)
 
     return user_stats_dict
 
@@ -892,17 +900,33 @@ async def get_user_stats(db, user_id, scheduled_event_id: int):
                                 AND user_stats.scheduled_event_id = %s
                         """
     params = (user_id, scheduled_event_id,)
-    user_stats_dict = execute_query(db, sql_get_stats_1, params=params, fetch="one", isProc=False)
+    user_stats_dict = await execute_query(db, sql_get_stats_1, params=params, fetch="one", isProc=False)
 
     if not user_stats_dict:
+        # Get the mode of scheduled_event_id
+        sql_get_mode =  """ SELECT mode
+                            FROM events_scheduled
+                            WHERE id = %s 
+                        """
+        params = (scheduled_event_id,)
+        mode_dict = await execute_query(db, sql_get_mode, params=params, fetch="one", isProc=False)
+
         # Grab most recent user stats:
-        user_stats_dict = get_users_most_recent_stats(db, user_id)
+        user_stats_dict = await get_users_most_recent_stats(db, user_id, mode_dict["mode"])
 
     if not user_stats_dict:
         return None
     else:
         return user_stats_dict
 
+
+async def remove_user_stats_db(db, scheduled_event_id: int) -> None:
+    """ Unclear if this is functionality that is desired, as it may be useful
+        to keep the user stats as the last stats they entered (for use with
+        `get_users_most_recent_stats` above) even if they withdraw their 
+        registration.
+    """
+    ...
 
 # # Shouldn't be needed. Superceded by get_private_prix_options.
 # async def get_prix_options(db) -> list[dict]:
