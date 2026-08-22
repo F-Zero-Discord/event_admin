@@ -80,7 +80,7 @@ class SetupGeneralView(ui.LayoutView):
         # Internal variables
         self.step_info: list[str] = set_step_info()
         self.current_step: int = 0
-        self.next_view: NextStep = NextStep.NULL
+        self.next_step: NextStep = NextStep.NULL
         self.menu_mode: Mode = mode
 
         # User choices
@@ -234,9 +234,9 @@ class SetupGeneralView(ui.LayoutView):
         async def callback(self, interaction: discord.Interaction):
             match self.parent_view.menu_mode:
                 case Mode.NEW:
-                    self.parent_view.next_view = NextStep.TIME
+                    self.parent_view.next_step = NextStep.TIME
                 case Mode.EDIT:
-                    self.parent_view.next_view = NextStep.MENU
+                    self.parent_view.next_step = NextStep.MENU
                 case _:
                     raise ValueError(f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")
 

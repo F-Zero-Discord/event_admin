@@ -44,9 +44,9 @@ class GenericButton(ui.Button):
 
 
 class SetupEventMenuView(ui.LayoutView):
-    def __init__(self, events: list[Event]):
+    def __init__(self, event_dict_list: list[dict]):
         super().__init__(timeout=300)
-        self.next_view: NextStep = NextStep.NULL
+        self.next_step: NextStep = NextStep.NULL
         self.choice: Event | None = None
 
         container = ui.Container()
@@ -59,11 +59,11 @@ class SetupEventMenuView(ui.LayoutView):
         section_button: list[GenericButton] = []
 
         # Select button for each status.next_step
-        for i, event in enumerate(events):
+        for i, event_dict in enumerate(event_dict_list):
             section_text.append(ui.TextDisplay(
-                content=f"### {event.event_name}\n\t{discord_timestamp(event.start_time, "long")}"))
+                content=f"### {event_dict["event_name"]}\n\t{discord_timestamp(event_dict["start_time"], "long")}"))
             section_button.append(GenericButton(parent_view=self, 
-                                        selection_id=event, 
+                                        selection_id=event_dict["scheduled_event_id"], 
                                         button_label="Edit", 
                                         button_color=discord.ButtonStyle.green, 
                                         button_disabled=False, 

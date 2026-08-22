@@ -29,7 +29,7 @@ class SetupPrixChooseView(ui.LayoutView):
         self.race_counter: int = 0
         self.selected_race: dict | None = None
         self.edit_choice: int | None = None
-        self.next_view: NextStep = NextStep.NULL
+        self.next_step: NextStep = NextStep.NULL
         self.menu_mode: Mode = mode
 
         # User choices
@@ -213,9 +213,9 @@ class SetupPrixChooseView(ui.LayoutView):
         async def callback(self, interaction: discord.Interaction):
             match self.parent_view.menu_mode:
                 case Mode.NEW:
-                    self.parent_view.next_view = NextStep.MACHINE
+                    self.parent_view.next_step = NextStep.MACHINE
                 case Mode.EDIT:
-                    self.parent_view.next_view = NextStep.MENU
+                    self.parent_view.next_step = NextStep.MENU
                 case _:
                     raise ValueError(
                         f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")

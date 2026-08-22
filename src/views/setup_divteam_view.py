@@ -379,7 +379,7 @@ class SetupDivTeamView(ui.LayoutView):
         self.current_step: int = 2
         self.edit_option: int | None = None
         self.menu_mode: Mode = mode
-        self.next_view: NextStep = NextStep.NULL
+        self.next_step: NextStep = NextStep.NULL
 
         # User choices
         self.div_team: Literal["divisions", "teams", "neither"] = "neither"
@@ -611,9 +611,9 @@ class SetupDivTeamView(ui.LayoutView):
         async def callback(self, interaction: discord.Interaction):
             match self.parent_view.menu_mode:
                 case Mode.NEW:
-                    self.parent_view.next_view = NextStep.PRIX
+                    self.parent_view.next_step = NextStep.PRIX
                 case Mode.EDIT:
-                    self.parent_view.next_view = NextStep.MENU
+                    self.parent_view.next_step = NextStep.MENU
                 case _:
                     raise ValueError(
                         f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")

@@ -19,7 +19,12 @@ from src.views.setup_machine_choose_views import SetupMachineChooseView
 from src.views.setup_reg_period_view import SetupRegPeriodView
 from src.views.setup_discord_view import SetupDiscordView
 from src.views.confirm_view import ConfirmView, SimpleMessageView
-from src.fzd_db import get_db_connection, get_private_prix_options, get_machines
+from src.fzd_db import (
+    get_registration_events, 
+    get_db_connection, 
+    get_private_prix_options, 
+    get_machines
+)
 
 
 class EventMgr(commands.Cog):
@@ -61,10 +66,13 @@ class EventMgr(commands.Cog):
         mode: Mode = Mode.NEW
         event: Event = Event()
         start = perf_counter()
-        events: list[Event] = await EventRegister.get_event_information()
+        async with get_db_connection() as db:
+            events_reduced = await get_registration_events(db)
+        # events: list[Event] = await EventRegister.get_event_information()
         database_load_time = perf_counter() - start
         print(f"Initial database calls complete: {database_load_time:.4f} seconds")
         next_view = NextStep.MENU
+        first_message_response = TRUE
 
         # Get scheduled_event_id, name, and start time for all registration events
         ...
@@ -72,17 +80,22 @@ class EventMgr(commands.Cog):
         while next_view != NextStep.LEAVE:
             match next_view:
                 case NextStep.MENU:
-                    view = SetupEventMenuView(events=events)
-                    await interaction.response.send_message(view=view, file=thumb)
+                    view = SetupEventMenuView(event_dict_list=events_reduced)
+                    if first_message_response:
+                        await interaction.response.send_message(view=view, file=thumb)
+                        first_message_response = False
+                    else:
+                        await interaction.edit_original_response(view=view)
                     timed_out = await view.wait()
                     if await EventMgr.timeout_check(timed_out, interaction): return
-                    event = view.choice
+
                     if event == Mode.NEW:
                         mode = Mode.NEW
                         event = Event()
                     else: 
                         mode = Mode.EDIT
-                    next_view = view.next_view
+                        event = await Event.load_event_from_database(scheduled_event_id=view.choice)
+                    next_view = view.next_step
 
                 case NextStep.OPTIONMENU:
                     view = SetupOptionMenuView(event=event)
@@ -102,16 +115,14 @@ class EventMgr(commands.Cog):
                             ...
                             raise NotImplementedError("Event deletion not yet implemented.")
                             next_view = NextStep.LEAVE
+                    next_view = view.next_step
                     view.clear_items()
 
                 case NextStep.GENERAL:
                     # Present the first step menu to user
                     # view = SetupEventTimeView(event=event, mode=mode)
                     view = SetupGeneralView(event=event, mode=mode)
-                    if interaction.response.is_done():
-                        await interaction.edit_original_response(view=view)
-                    else:
-                        await interaction.response.send_message(view=view, file=thumb)
+                    await interaction.edit_original_response(view=view)
                     timed_out = await view.wait()
                     if await EventMgr.timeout_check(timed_out, interaction): return
                     
@@ -121,7 +132,7 @@ class EventMgr(commands.Cog):
                     event.mode = view.mode
                     event.scoring = view.scoring
                     event.machine_required = view.machine_required
-                    next_view = view.next_view
+                    next_view = view.next_step
                     view.clear_items()
 
                 case NextStep.TIME:
@@ -133,7 +144,7 @@ class EventMgr(commands.Cog):
                     # Populate event variables into Event object instance
                     event.start_time = view.start_time
                     event.end_time = view.end_time
-                    next_view = view.next_view
+                    next_view = view.next_step
                     view.clear_items()
 
                 case NextStep.DIVTEAM:
@@ -147,7 +158,7 @@ class EventMgr(commands.Cog):
                     # Populate event variables into Event object instance
                     event.divisions = view.divisions
                     event.teams = view.teams
-                    next_view = view.next_view
+                    next_view = view.next_step
                     view.clear_items()
 
                 case NextStep.PRIX:
@@ -163,7 +174,7 @@ class EventMgr(commands.Cog):
 
                     # Populate prix variables into Event object instance
                     event.races = view.races
-                    next_view = view.next_view
+                    next_view = view.next_step
                     view.clear_items()
 
                 case NextStep.MACHINE:
@@ -182,7 +193,7 @@ class EventMgr(commands.Cog):
 
                     # Populate machine variables into Event object instance
                     event.machines = view.machines
-                    next_view = view.next_view
+                    next_view = view.next_step
                     view.clear_items()
 
                 case NextStep.REGPERIOD:
@@ -194,7 +205,7 @@ class EventMgr(commands.Cog):
                     # Populate event variables into Event object instance
                     event.reg_open = view.start_time
                     event.reg_close = view.end_time
-                    next_view = view.next_view
+                    next_view = view.next_step
                     view.clear_items()
 
                 case NextStep.DISCORD:
@@ -203,7 +214,7 @@ class EventMgr(commands.Cog):
                     await interaction.edit_original_response(view=view)
                     timed_out = await view.wait()
                     if await EventMgr.timeout_check(timed_out, interaction): return
-                    next_view = view.next_view
+                    next_view = view.next_step
 
                     view.clear_items()
 
@@ -213,8 +224,7 @@ class EventMgr(commands.Cog):
                     await interaction.edit_original_response(view=view)
                     timed_out = await view.wait()
                     if await EventMgr.timeout_check(timed_out, interaction): return
-
-                    
+ 
                     if view.confirmed:
                         # Save to database
                         await event.send_event_to_database()
@@ -228,6 +238,7 @@ class EventMgr(commands.Cog):
                         view = SimpleMessageView(f"No event created.")
                         await interaction.edit_original_response(view=view)
 
+                    next_view = view.next_step
                     mode = Mode.EDIT
 
                 case NextStep.CONFIRMDELETE:
