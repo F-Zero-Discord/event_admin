@@ -1,5 +1,3 @@
-import traceback
-from typing import Literal
 import discord
 from discord import ui
 from src.utils.event_class import Event, Division, Team, UserRegistrations

@@ -1,6 +1,5 @@
 from typing import Literal, Self
 from datetime import datetime
-import json
 import asyncio
 import discord
 from src.utils.view_utils import discord_timestamp
@@ -745,16 +744,7 @@ class UserStats():
     def __init__(self):
         self.scheduled_event_id: int | None = None
         self.self_eval_id: int | None = None # enum
-        self.best_result_id: int | None = None # enum
         self.most_recent_id: int | None = None # enum
-        self.machine_id: int | None = None # enum
-        self.races_regular: int | None = None # 0->large
-        self.wins_regular: int | None = None # 0->large
-        self.races_pro: int | None = None # 0->large
-        self.wins_pro: int | None = None # 0->large
-        self.races_gp: int | None = None # 0->large
-        self.wins_gp: int | None = None # 0->large
-        self.highest_score_tb: int | None = None # 0->large
 
 
     @staticmethod
@@ -771,26 +761,8 @@ class UserStats():
         if user_stats_dict:
             if user_stats_dict["self_eval_id"]:
                 self.self_eval_id = user_stats_dict["self_eval_id"]
-            if user_stats_dict["best_result_id"]:
-                self.best_result_id = user_stats_dict["best_result_id"]
             if user_stats_dict["most_recent_id"]:
                 self.most_recent_id = user_stats_dict["most_recent_id"]
-            if user_stats_dict["machine_id"]:
-                self.machine_id = user_stats_dict["machine_id"]
-            if user_stats_dict["races_regular"]:
-                self.races_regular = user_stats_dict["races_regular"]
-            if user_stats_dict["wins_regular"]:
-                self.wins_regular = user_stats_dict["wins_regular"]
-            if user_stats_dict["races_pro"]:
-                self.races_pro = user_stats_dict["races_pro"]
-            if user_stats_dict["wins_pro"]:
-                self.wins_pro = user_stats_dict["wins_pro"]
-            if user_stats_dict["races_gp"]:
-                self.races_gp = user_stats_dict["races_gp"]
-            if user_stats_dict["wins_gp"]:
-                self.wins_gp = user_stats_dict["wins_gp"]
-            if user_stats_dict["highest_score_tb"]:
-                self.highest_score_tb = user_stats_dict["highest_score_tb"]
 
         return self
         

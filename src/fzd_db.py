@@ -4,7 +4,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
 import aiomysql
-import asyncio
 
 from src.settings import get_settings
 
@@ -369,35 +368,10 @@ async def get_registration_period(db, scheduled_event_id: int) -> dict | None:
 
 
 async def get_user_registrations(db, discord_user_id):
-    # This version gets info from the event_registration_log table, which is likely not 
-    # consistent with how the log will be implemented
-    # sql_getuserevents = ("""SELECT CAST(A.id AS CHAR) AS id, 
-    #                      A.utc_start_dt, 
-    #                      CAST(A.display_name AS CHAR) AS event_name
-    #                      FROM events_scheduled A
-    #                      INNER JOIN event_registration_log B
-    #                      ON B.event_scheduled_id = A.id
-    #                      WHERE B.user_id = %s;"""
-    #                    )
     """ Gets event information where user is registered for either a team or division
         associated with an event. Note that this function, unlike 
         get_registration_events, does not get the event capacity.
-    """
-    # sql_getuserevents = ("""SELECT CAST(A.scheduled_event_id AS CHAR) AS id, 
-    #                         C.utc_start_dt, 
-    #                         CAST(C.display_name AS CHAR) AS event_name
-    #                         FROM divisions A, events_scheduled C
-    #                         INNER JOIN user_divisions B 
-    #                         WHERE A.id = B.division_id AND B.user_id = %s AND A.scheduled_event_id = C.id
-    #                         UNION
-    #                         SELECT CAST(A.scheduled_event_id AS CHAR) AS id, 
-    #                         C.utc_start_dt, 
-    #                         CAST(C.display_name AS CHAR) AS event_name
-    #                         FROM teams A, events_scheduled C
-    #                         INNER JOIN user_teams B 
-    #                         WHERE A.id = B.team_id AND B.user_id = %s AND A.scheduled_event_id = C.id      
-    #                      """)
-    """ Output is:
+        Output is:
         'scheduled_event_id': int
         'type': char (enum['division', 'team'])
         'div_team_id': int
@@ -823,43 +797,16 @@ async def save_user_stats(db, user_stats) -> None:
                             user_id,
                             scheduled_event_id,
                             self_eval_id,
-                            best_result_id,
-                            most_recent_id,
-                            machine_id,
-                            races_regular,
-                            wins_regular,
-                            races_pro,
-                            wins_pro,
-                            races_gp,
-                            wins_gp,
-                            highest_score_tb)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            most_recent_id)
+                        VALUES (%s, %s, %s, %s) AS new_row
                         ON DUPLICATE KEY UPDATE
-                            self_eval_id = VALUES(self_eval_id),
-                            best_result_id = VALUES(best_result_id),
-                            most_recent_id = VALUES(most_recent_id),
-                            machine_id = VALUES(machine_id),
-                            races_regular = VALUES(races_regular),
-                            wins_regular = VALUES(wins_regular),
-                            races_pro = VALUES(races_pro),
-                            wins_pro = VALUES(wins_pro),
-                            races_gp = VALUES(races_gp),
-                            wins_gp = VALUES(wins_gp),
-                            highest_score_tb = VALUES(highest_score_tb);
+                            self_eval_id = new_row.self_eval_id,
+                            most_recent_id = new_row.most_recent_id
                         """
     params = (user_stats.user_id,
               user_stats.scheduled_event_id,
               user_stats.self_eval_id,
-              user_stats.best_result_id,
               user_stats.most_recent_id,
-              user_stats.machine_id,
-              user_stats.races_regular,
-              user_stats.wins_regular,
-              user_stats.races_pro,
-              user_stats.wins_pro,
-              user_stats.races_gp,
-              user_stats.wins_gp,
-              user_stats.highest_score_tb,
               )
     await execute_query(db, sql_save_stats, params=params, fetch=None, isProc=False)
 
@@ -915,16 +862,7 @@ async def get_user_stats(db, user_id, scheduled_event_id: int):
         - user_id (char)
         - scheduled_event_id (int)
         - self_eval_id (int NULL)
-        - best_result_id (int NULL)	
         - most_recent_id (int NULL)	
-        - machine_id (int NULL)
-        - races_regular	(int NULL)
-        - wins_regular (int NULL)
-        - races_pro (int NULL)
-        - wins_pro (int NULL)
-        - races_gp (int NULL)
-        - wins_gp (int NULL)
-        - highest_score_tb (int NULL)
         - created_dt (datetime, unused)
     """
     # Grab user_stats by user_id and scheduled_event_id:
