@@ -68,7 +68,6 @@ class EventMgr(commands.Cog):
         start = perf_counter()
         async with get_db_connection() as db:
             events_reduced = await get_registration_events(db)
-        # events: list[Event] = await EventRegister.get_event_information()
         database_load_time = perf_counter() - start
         print(f"Initial database calls complete: {database_load_time:.4f} seconds")
         next_view = NextStep.MENU
@@ -89,12 +88,15 @@ class EventMgr(commands.Cog):
                     timed_out = await view.wait()
                     if await EventMgr.timeout_check(timed_out, interaction): return
 
-                    if event == Mode.NEW:
-                        mode = Mode.NEW
+                    if mode == Mode.NEW:
                         event = Event()
                     else: 
-                        mode = Mode.EDIT
-                        event = await Event.load_event_from_database(scheduled_event_id=view.choice)
+                        if view.next_step == NextStep.GENERAL:
+                            # Create new event
+                            event = Event()
+                        else:
+                            # Edit existing event
+                            event = await Event.load_event_from_database(scheduled_event_id=view.choice)
                     next_view = view.next_step
 
                 case NextStep.OPTIONMENU:
@@ -220,7 +222,7 @@ class EventMgr(commands.Cog):
 
                 case NextStep.CONFIRM:
                     # Post final results before committing to database
-                    view = ConfirmView(event=event)
+                    view = ConfirmView(event=event, mode=mode)
                     await interaction.edit_original_response(view=view)
                     timed_out = await view.wait()
                     if await EventMgr.timeout_check(timed_out, interaction): return
@@ -229,17 +231,15 @@ class EventMgr(commands.Cog):
                         # Save to database
                         await event.send_event_to_database()
                         events = EventRegister.get_event_information()
-                        # Print result
-                        view = SimpleMessageView(f"Event added to database\n{event:detail}")
-                        await interaction.edit_original_response(view=view)
                     else:
                         # Print no event created.
-                        # await interaction.edit_original_response(content="No event created",view=None)
-                        view = SimpleMessageView(f"No event created.")
-                        await interaction.edit_original_response(view=view)
+                        ...
 
                     next_view = view.next_step
                     mode = Mode.EDIT
+
+                    async with get_db_connection() as db:
+                        events_reduced = await get_registration_events(db)
 
                 case NextStep.CONFIRMDELETE:
                     ...

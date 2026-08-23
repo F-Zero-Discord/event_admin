@@ -595,8 +595,13 @@ async def create_update_event(db,
         sql_new_event = """INSERT INTO events
                             (game_id, name, description, hour_duration, mode, scoring_method)
                             VALUES 
-                            (1, %s, %s, %s, %s, %s);
-                            
+                            (1, %s, %s, %s, %s, %s)
+                            ON DUPLICATE KEY UPDATE
+                                name = VALUES(name),
+                                description = VALUES(description),
+                                hour_duration = VALUES(hour_duration),
+                                mode = VALUES(mode),
+                                scoring_method = VALUES(scoring_method)
                         """
         params = (name, description, duration, mode, scoring,)
         await execute_query(db, sql_new_event, params=params, fetch=None, isProc=False)
@@ -654,7 +659,14 @@ async def create_update_scheduled_event(db,
                                         is_registration_event, is_machine_input_required
                                         )
                                     VALUES 
-                                    (%s, %s, %s, %s, %s, %s, 1, %s);
+                                    (%s, %s, %s, %s, %s, %s, 1, %s)
+                                    ON DUPLICATE KEY UPDATE
+                                        utc_start_dt = VALUES(utc_start_dt),
+                                        utc_end_dt = VALUES(utc_end_dt),
+                                        mode = VALUES(mode),
+                                        scoring_method = VALUES(scoring_method),
+                                        is_registration_event = VALUES(is_registration_event),
+                                        is_machine_input_required = VALUES(is_machine_input_required);
                                 """
         params = (int(event_id), name, 
                   start_time.strftime("%Y-%m-%d %H:%M:%S") if start_time is not None else None, 
@@ -796,10 +808,12 @@ async def get_stats_99_options_db(db) -> tuple[dict, dict]:
     """
     sql_get_ggp_result_options = """ SELECT * FROM stats_ggp_99;"""
     sql_get_recent_majors = """ SELECT * FROM stats_recent_99;"""
+    sql_get_self_eval = """ SELECT * FROM stats_self_eval;"""
     ggp_result_options = await execute_query(db, sql_get_ggp_result_options, params=None, fetch="all", isProc=False)
     ggp_recent_options = await execute_query(db, sql_get_recent_majors, params=None, fetch="all", isProc=False)
+    self_eval_options = await execute_query(db, sql_get_self_eval, params=None, fetch="all", isProc=False)
 
-    return ggp_result_options, ggp_recent_options
+    return ggp_result_options, ggp_recent_options, self_eval_options
 
 
 async def save_user_stats(db, user_stats) -> None:
@@ -808,6 +822,7 @@ async def save_user_stats(db, user_stats) -> None:
     sql_save_stats = """ INSERT INTO user_stats (
                             user_id,
                             scheduled_event_id,
+                            self_eval_id,
                             best_result_id,
                             most_recent_id,
                             machine_id,
@@ -818,8 +833,9 @@ async def save_user_stats(db, user_stats) -> None:
                             races_gp,
                             wins_gp,
                             highest_score_tb)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         ON DUPLICATE KEY UPDATE
+                            self_eval_id = VALUES(self_eval_id),
                             best_result_id = VALUES(best_result_id),
                             most_recent_id = VALUES(most_recent_id),
                             machine_id = VALUES(machine_id),
@@ -833,6 +849,7 @@ async def save_user_stats(db, user_stats) -> None:
                         """
     params = (user_stats.user_id,
               user_stats.scheduled_event_id,
+              user_stats.self_eval_id,
               user_stats.best_result_id,
               user_stats.most_recent_id,
               user_stats.machine_id,
@@ -847,7 +864,7 @@ async def save_user_stats(db, user_stats) -> None:
     await execute_query(db, sql_save_stats, params=params, fetch=None, isProc=False)
 
 
-async def get_users_most_recent_stats(db, user_id, mode: str) -> dict | None:
+async def get_users_most_recent_stats_by_mode(db, user_id, mode: str) -> dict | None:
     """ Gets the users most recent stats entry, given the mode ('99' or 'classic')
     """
     sql_recent_user_stats = """ WITH RankedStats AS (
@@ -874,6 +891,22 @@ async def get_users_most_recent_stats(db, user_id, mode: str) -> dict | None:
     return user_stats_dict
 
 
+async def get_users_most_recent_stats(db, user_id: int) -> dict | None:
+    """ Gets the users most recent stats entry.
+        (Version that does not consider 99 or classic mode)
+    """
+    sql_recent_user_stats = """ SELECT *
+                                FROM user_stats
+                                WHERE user_id = %s 
+                                ORDER BY created_dt DESC
+                                LIMIT 1;
+                            """
+    params = (user_id,)
+    user_stats_dict = await execute_query(db, sql_recent_user_stats, params=params, fetch="one", isProc=False)
+
+    return user_stats_dict
+
+
 async def get_user_stats(db, user_id, scheduled_event_id: int):
     """ Get user stats for a user_id and a scheduled_event_id if they exist;
         or if not, get the most recent user's stats; or if not, return None.
@@ -881,6 +914,7 @@ async def get_user_stats(db, user_id, scheduled_event_id: int):
         - id (primary key, unused)
         - user_id (char)
         - scheduled_event_id (int)
+        - self_eval_id (int NULL)
         - best_result_id (int NULL)	
         - most_recent_id (int NULL)	
         - machine_id (int NULL)
@@ -902,17 +936,21 @@ async def get_user_stats(db, user_id, scheduled_event_id: int):
     params = (user_id, scheduled_event_id,)
     user_stats_dict = await execute_query(db, sql_get_stats_1, params=params, fetch="one", isProc=False)
 
-    if not user_stats_dict:
-        # Get the mode of scheduled_event_id
-        sql_get_mode =  """ SELECT mode
-                            FROM events_scheduled
-                            WHERE id = %s 
-                        """
-        params = (scheduled_event_id,)
-        mode_dict = await execute_query(db, sql_get_mode, params=params, fetch="one", isProc=False)
+    # # Commented language used for getting user stats by mode
+    # if not user_stats_dict:
+    #     # Get the mode of scheduled_event_id
+    #     sql_get_mode =  """ SELECT mode
+    #                         FROM events_scheduled
+    #                         WHERE id = %s 
+    #                     """
+    #     params = (scheduled_event_id,)
+    #     mode_dict = await execute_query(db, sql_get_mode, params=params, fetch="one", isProc=False)
 
-        # Grab most recent user stats:
-        user_stats_dict = await get_users_most_recent_stats(db, user_id, mode_dict["mode"])
+    #     # Grab most recent user stats:
+    #     user_stats_dict = await get_users_most_recent_stats(db, user_id, mode_dict["mode"])
+    
+    # Grab most recent user stats:
+    user_stats_dict = await get_users_most_recent_stats(db, user_id)
 
     if not user_stats_dict:
         return None

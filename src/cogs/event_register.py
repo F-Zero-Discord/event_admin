@@ -25,7 +25,8 @@ from src.views.register_views import (
 )
 from src.views.stats_menu_views import (
         StatViewHistory99,
-        StatViewHistoryClassic
+        StatViewHistoryClassic,
+        BasicStatsView
 )
 
 
@@ -106,14 +107,17 @@ class EventRegister(commands.Cog):
     async def get_stat_views(
         interaction: discord.Interaction, 
         selected_event: Event, 
-        user_id) -> UserStats:
+        user_id: int) -> UserStats:
+        """ Determines which stats view to present to the user. Currently hard-coded to 
+            a "basic" view.
         """
-        """
-        match selected_event.mode:
+        view_type = "basic"
+        #match selected_event.mode:
+        match view_type:
             case "99":
                 async with get_db_connection() as db:
                     # machine_options = await get_machines(db)
-                    ggp_options, recent_options = await get_stats_99_options_db(db)
+                    ggp_options, recent_options, self_eval_options = await get_stats_99_options_db(db)
                     user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
                 stats99_view = StatViewHistory99(ggp_options, recent_options, user_stats)
                 await interaction.edit_original_response(view=stats99_view)
@@ -125,7 +129,7 @@ class EventRegister(commands.Cog):
             case "classic":
                 async with get_db_connection() as db:
                     # machine_options = await get_machines(db)
-                    ggp_options, recent_options = await get_stats_99_options_db(db)
+                    ggp_options, recent_options, self_eval_options = await get_stats_99_options_db(db)
                     user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
                 statsclassic_view = StatViewHistoryClassic(user_stats)
                 await interaction.edit_original_response(view=statsclassic_view)
@@ -133,6 +137,23 @@ class EventRegister(commands.Cog):
                 if await EventRegister.timeout_check(timed_out, interaction): return
                 user_stats = statsclassic_view.user_stats
                 next_view = statsclassic_view.next_step
+
+            case "basic":
+                async with get_db_connection() as db:
+                    # machine_options = await get_machines(db)
+                    ggp_options, recent_options, self_eval_options = await get_stats_99_options_db(db)
+                    user_stats = await UserStats.load_user_stats(user_id, selected_event.scheduled_event_id)
+
+                if user_stats.self_eval_id and user_stats.most_recent_id:
+                    # Both already exist; no need to collect info
+                    next_view = NextStep.NULL
+                else:
+                    statsbasic_view = BasicStatsView(recent_options, self_eval_options, user_stats)
+                    await interaction.edit_original_response(view=statsbasic_view)
+                    timed_out = await statsbasic_view.wait()
+                    if await EventRegister.timeout_check(timed_out, interaction): return
+                    user_stats = statsbasic_view.user_stats
+                    next_view = statsbasic_view.next_step
 
         return user_stats, next_view
 

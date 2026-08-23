@@ -200,8 +200,10 @@ class Event():
                             reg_open=self.reg_open,
                             reg_close=self.reg_close
                             )
-            await self.machines.send_machines_to_database(self.scheduled_event_id)
-            await Race.send_race_options_to_database(self.scheduled_event_id)
+            if self.machines:
+                await self.machines.send_machines_to_database(self.scheduled_event_id)
+            if self.races:
+                await Race.send_race_options_to_database(self.races, self.scheduled_event_id)
             
             if self.divisions:
                 for division in self.divisions:
@@ -742,6 +744,7 @@ class UserRegistrations():
 class UserStats():
     def __init__(self):
         self.scheduled_event_id: int | None = None
+        self.self_eval_id: int | None = None # enum
         self.best_result_id: int | None = None # enum
         self.most_recent_id: int | None = None # enum
         self.machine_id: int | None = None # enum
@@ -766,6 +769,8 @@ class UserStats():
         self.user_id = user_id
         self.scheduled_event_id = scheduled_event_id
         if user_stats_dict:
+            if user_stats_dict["self_eval_id"]:
+                self.self_eval_id = user_stats_dict["self_eval_id"]
             if user_stats_dict["best_result_id"]:
                 self.best_result_id = user_stats_dict["best_result_id"]
             if user_stats_dict["most_recent_id"]:
