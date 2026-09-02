@@ -5,7 +5,6 @@ from discord import app_commands
 from discord.ext import commands
 from discord import ui
 from src.settings import get_settings
-from src.cogs.event_register import EventRegister
 from src.utils.event_class import Event, Machines, Race, test_event
 from src.utils.view_utils import NextStep, Mode
 from src.utils.db_utils import refresh_event_list
@@ -230,7 +229,6 @@ class EventMgr(commands.Cog):
                     if view.confirmed:
                         # Save to database
                         await event.send_event_to_database()
-                        events = EventRegister.get_event_information()
                     else:
                         # Print no event created.
                         ...

@@ -2,9 +2,7 @@ from typing import Literal, Self
 from datetime import datetime
 import json
 import asyncio
-import discord
 from src.utils.view_utils import discord_timestamp
-from src.utils.db_utils import get_or_create_db_user
 from src.fzd_db import (
     get_db_connection,
     get_registration_events,
@@ -14,13 +12,10 @@ from src.fzd_db import (
     get_event_teams,
     get_machine_config_db,
     get_race_config_db,
-    get_user_registrations,
     create_update_event,
     create_update_scheduled_event,
     create_update_divteam,
     create_update_registration_period,
-    save_user_stats,
-    get_user_stats,
     update_event_machines,
     update_event_race_options
 )
@@ -687,119 +682,6 @@ def group_list(group: list[Division] | list[Team]):
             if (i+1) < len(group):
                 string += "\n"
         return string
-
-
-class UserRegistrations():
-    def __init__(self, interaction: discord.Interaction):
-        self.discord_user_id: str = interaction.user.name
-        self.db_id: int | None = None
-        self.registrations: list[dict] | None = None
-        """ self.registrations dictionary format:
-                {scheduled_event_id: int,
-                type: Literal["division", "team],
-                div_team_id: int}
-            Note that waitlist status in div_team_id not currently implemented
-        """
-
-    def __format__(self, format_spec: str) -> Literal["detail"] | None:
-            """Provides a detailed description of an event."""
-            match format_spec:
-                case "detail":
-                    if not self:
-                        return None
-                    else:
-                        out_string = "UserRegistrations(\n"
-                        out_string += f"\tdiscord_user_id: {self.discord_user_id}\n"
-                        out_string += f"\tdb_id: {self.db_id}\n"
-                        out_string += "\tregistrations:\n"
-                        if not self.registrations:
-                            out_string += "\t\tNone\n"
-                        else:
-                            for i, registration in enumerate(self.registrations):
-                                out_string += f"\t\tRegistration {i}\n"
-                                out_string += f"\t\t\tscheduled_event_id: {registration['scheduled_event_id']}\n"
-                                out_string += f"\t\t\ttype: {registration['type']}\n"
-                                out_string += f"\t\t\tdiv_team_id: {registration['div_team_id']}\n"
-                        return out_string
-    
-
-    def is_registered(self, scheduled_event_id):
-        if self.registrations:
-            if any(r.get("scheduled_event_id") == scheduled_event_id for r in self.registrations):
-                return True
-            else:
-                return False
-        else:
-            return False
-        
-
-    async def get_user_info(self, interaction: discord.Interaction):
-        if not self.discord_user_id:
-            self.discord_user_id = interaction.user.name
-        async with get_db_connection() as db:
-            self.db_id = await get_or_create_db_user(db, interaction.user)
-            self.registrations = await get_user_registrations(db, self.db_id)
-
-
-class UserStats():
-    def __init__(self):
-        self.scheduled_event_id: int | None = None
-        self.self_eval_id: int | None = None # enum
-        self.best_result_id: int | None = None # enum
-        self.most_recent_id: int | None = None # enum
-        self.machine_id: int | None = None # enum
-        self.races_regular: int | None = None # 0->large
-        self.wins_regular: int | None = None # 0->large
-        self.races_pro: int | None = None # 0->large
-        self.wins_pro: int | None = None # 0->large
-        self.races_gp: int | None = None # 0->large
-        self.wins_gp: int | None = None # 0->large
-        self.highest_score_tb: int | None = None # 0->large
-
-
-    @staticmethod
-    async def load_user_stats(user_id, scheduled_event_id) -> Self:
-        """ Loads stats of scheduled_event_id. If scheduled_event_id is None
-            or no stats for scheduled_event_id, get most recent stats if exist.
-        """
-        async with get_db_connection() as db:
-            user_stats_dict = await get_user_stats(db, user_id, scheduled_event_id)
-
-        self = UserStats()
-        self.user_id = user_id
-        self.scheduled_event_id = scheduled_event_id
-        if user_stats_dict:
-            if user_stats_dict["self_eval_id"]:
-                self.self_eval_id = user_stats_dict["self_eval_id"]
-            if user_stats_dict["best_result_id"]:
-                self.best_result_id = user_stats_dict["best_result_id"]
-            if user_stats_dict["most_recent_id"]:
-                self.most_recent_id = user_stats_dict["most_recent_id"]
-            if user_stats_dict["machine_id"]:
-                self.machine_id = user_stats_dict["machine_id"]
-            if user_stats_dict["races_regular"]:
-                self.races_regular = user_stats_dict["races_regular"]
-            if user_stats_dict["wins_regular"]:
-                self.wins_regular = user_stats_dict["wins_regular"]
-            if user_stats_dict["races_pro"]:
-                self.races_pro = user_stats_dict["races_pro"]
-            if user_stats_dict["wins_pro"]:
-                self.wins_pro = user_stats_dict["wins_pro"]
-            if user_stats_dict["races_gp"]:
-                self.races_gp = user_stats_dict["races_gp"]
-            if user_stats_dict["wins_gp"]:
-                self.wins_gp = user_stats_dict["wins_gp"]
-            if user_stats_dict["highest_score_tb"]:
-                self.highest_score_tb = user_stats_dict["highest_score_tb"]
-
-        return self
-        
-
-    async def save_user_stats(self):
-        """ Save UserStats object to database.
-        """
-        async with get_db_connection() as db:
-            await save_user_stats(db, self)
 
 
 # Dummy event for testing
