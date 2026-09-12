@@ -1,7 +1,7 @@
 from typing import Literal
 import logging
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 import aiomysql
 import asyncio
@@ -113,196 +113,6 @@ async def execute_query(conn, query, params=None, fetch="all", isProc: bool = Fa
             raise
 
 
-async def get_event_types(db):
-    """Get event types and ids of recurring events from 'events' table"""
-    sql_gettypes = "SELECT id, name FROM events"  # WHERE recurring = 1"
-    eventtypes = await execute_query(db, sql_gettypes, fetch="all")
-
-    return eventtypes  # [{'id': 7, 'name': 'Weekly Classic Mini'} . . .
-
-
-async def get_user_id(db, discord_id: str):
-    """Given a discord user id (discord_id), returns the database
-    id of that user
-    """
-    sql_getuser = "SELECT id from users WHERE discord_user_id = %s"
-    user = await execute_query(db, sql_getuser, params=(discord_id,), fetch="one")
-    if user:
-        return user["id"]
-    else:
-        return None
-
-
-async def add_new_user(db, discord_username, display_name=None) -> None:
-    """Adds new user to the database"""
-
-    # Assuming "discord_display_name" isn't required
-    sql_newuser = "INSERT INTO users (tag, discord_user_id) VALUES (%s, %s);"
-
-    if display_name is None:  # Defaults to user's server display name
-        display_name = discord_username.nick[0:10]
-    await execute_query(db, sql_newuser, params=(display_name, discord_username.name), fetch=None)
-
-
-async def modify_user_display_name(db, db_user_id, display_name) -> None:
-    """Modifies an existing user's display name in the database"""
-    sql_modifyuser = "UPDATE users SET tag = %s WHERE id = %s;"
-    await execute_query(db, sql_modifyuser, params=(display_name, db_user_id), fetch=None)
-
-
-async def create_event(db, event, duration: int = 2) -> None:
-    """Inserts new event into the 'events_scheduled' database
-    duration is optional variable to set how long the event window is (2 hours by default)
-    """
-    now = datetime.now(timezone.utc)  # now.strftime('%Y-%m-%d %H:%M:%S')
-    endtime = now + timedelta(hours=duration)
-    tformat = "%Y-%m-%d %H:%M:%S"
-    sql_addevent = "INSERT INTO events_scheduled (event_id, utc_start_dt, utc_end_dt) VALUES (%s, %s, %s);"
-    await execute_query(
-        db, sql_addevent, params=(event["id"], now.strftime(tformat), endtime.strftime(tformat)), fetch=None
-    )
-
-
-async def check_for_active_event(db, hours_from_now: int = 0):
-    """Checks database event times start and end times to see if
-    event is active right now, returns dict with name and id
-    """
-    active_event = {"name": "NULL", "id": 0, "is_machine_input_required": False}  # Assume no match
-    sql_getevent = """SELECT es.id, e.name, es.utc_start_dt, es.utc_end_dt, es.scoring_method, es.is_machine_input_required
-                    FROM events_scheduled es
-                    JOIN events e ON e.id = es.event_id
-                    WHERE DATE_ADD(UTC_TIMESTAMP(), INTERVAL %s HOUR) 
-                          BETWEEN utc_start_dt AND utc_end_dt;"""
-    eventmatch = await execute_query(db, sql_getevent, params=(hours_from_now,), fetch="one")
-    if eventmatch:
-        active_event["name"] = eventmatch["name"]
-        active_event["id"] = eventmatch["id"]
-        active_event["scoring_method"] = eventmatch["scoring_method"]
-        raw_machine_flag = eventmatch.get("is_machine_input_required")
-        if isinstance(raw_machine_flag, (bytes, bytearray)):
-            active_event["is_machine_input_required"] = int.from_bytes(raw_machine_flag, byteorder="big") == 1
-        else:
-            active_event["is_machine_input_required"] = bool(raw_machine_flag)
-
-    return active_event
-
-
-async def submit_score(db, dataentry) -> int:
-    """Executes sql query command to insert data to database
-    db = database connection object
-    dataentry = [ user_id, scheduled_event_id, score ] - all integers
-    """
-    sql_newrow = "sp_insert_score"
-    dataentry.append("NULL")  # fifth argument is what will be returned...handled by "fetch" in python
-    score = await execute_query(db, sql_newrow, params=dataentry, fetch="one", isProc=True)
-    return int(score["@sp_output_score"])
-
-
-async def edit_score(db, dataentry) -> None:
-    """Executes sql query command to insert data to database
-    db = database connection object
-    dataentry = [ newscore, id ] for modifying score,
-                all integer values
-    """
-    sql_updaterow = "UPDATE event_result_points SET score = %s WHERE id = %s;"
-    await execute_query(db, sql_updaterow, params=dataentry, fetch=None)
-
-
-async def delete_score(db, dataentry) -> None:
-    """Executes sql query command to insert data to database
-    db = database connection object
-    dataentry = [ id ] for deleting score
-                all integer values
-    """
-    sql_deleterow = "DELETE FROM event_result_points WHERE id = %s;"
-    await execute_query(db, sql_deleterow, params=dataentry, fetch=None)
-
-
-async def get_user_scores(db, user_name, check_for_score_method=False) -> list[dict[str, str]]:
-    """Query the database for scores of active event of a given user
-    Returns all values as strings for autocomplete bot feature
-    """
-    active_event = await check_for_active_event(db)
-    if active_event["name"] == "NULL":
-        return [{"score": "NO CURRENT EVENT", "id": "-999"}]
-    elif check_for_score_method and active_event["scoring_method"] == "placement":
-        return [{"score": "DISABLED FOR THIS EVENT", "id": "-888"}]
-    db_user_id = await get_user_id(db, user_name)
-
-    sql_getscores = """SELECT CAST(score AS CHAR) AS score, 
-                              CAST(id AS CHAR) AS id
-                       FROM event_result_points 
-                       WHERE user_id = %s AND scheduled_event_id = %s 
-                       ORDER BY id ASC;"""
-    scoresdict = await execute_query(db, sql_getscores, params=(db_user_id, active_event["id"]), fetch="all")
-
-    if not scoresdict:
-        return [{"score": "NO USER SCORES FOUND", "id": "-999"}]
-
-    return scoresdict
-
-
-async def get_latest_event(db, event_id=None):
-    """Get most recent event, return a dict containing the unique id,
-    name of event, and start date of the event
-    OPTIONAL: event_id to find latest of a specific event
-              event)subid if an event_id has multiple sub0events (i.e. GGP)
-              NOTE only ONE is allowed to be set when called!
-    """
-
-    sql_getevent = """SELECT es.id, e.name, es.utc_start_dt, es.utc_end_dt, es.event_id
-                    FROM events_scheduled es
-                    JOIN events e ON e.id = es.event_id
-                    WHERE utc_start_dt =
-                        (SELECT MAX(utc_start_dt) FROM events_scheduled 
-                         WHERE utc_start_dt < UTC_TIMESTAMP())"""
-    params = None
-    if event_id is not None:
-        sql_getevent = sql_getevent.replace("())", "() AND event_id = %s)")
-        params = (event_id,)
-
-    selectedevent = await execute_query(db, sql_getevent, params=params, fetch="one")
-
-    return selectedevent
-
-
-async def get_event_scoreboard(db, db_user_id: int, event_type=None):
-    """Query the FZD database for all scores of a given event,
-    defined by scheduled_event_id.
-
-    Returns an ordered list of dicts with 'player': str and 'score': Decimal
-    as well as the eventinfo (from get_latest_event function)
-    """
-    sql_getscoreboard = "sp_show_scoreboard"
-
-    if event_type is None:
-        eventinfo = await get_latest_event(db)
-    else:
-        eventinfo = await get_latest_event(db, event_id=int(event_type))
-
-    # Check there's an event to display
-    if not eventinfo:
-        return None, None
-
-    allscores = await execute_query(db, sql_getscoreboard, params=(eventinfo["id"], db_user_id), isProc=True)
-
-    # print(allscores)
-    # strip off is_qualified results if we're not viewing a qualifier event
-    valid_qual_events = [8, 9, 10, 11, 12, 13]  # MM, Thu FZD, Fri FZD, EAD, CC, APAC
-    if eventinfo["event_id"] not in valid_qual_events:
-        for d in allscores:
-            d.pop("is_qualified", None)
-
-    return eventinfo, allscores
-
-
-async def get_event_schedule(db):
-    """Executes sql process query to get scheduled events in future"""
-    sql_events = "SELECT event, utc_start, utc_end FROM vw_list_scheduled_events"
-    events = await execute_query(db, sql_events, params=None, fetch="all", isProc=False)
-    return events
-
-
 async def get_machines(db):
     sql_getmachines = "SELECT CAST(id AS CHAR) AS id, CAST(name AS CHAR) AS name FROM machines;"
     machines_dict = await execute_query(db, sql_getmachines)
@@ -368,70 +178,6 @@ async def get_registration_period(db, scheduled_event_id: int) -> dict | None:
     return reginfo
 
 
-async def get_user_registrations(db, discord_user_id):
-    # This version gets info from the event_registration_log table, which is likely not 
-    # consistent with how the log will be implemented
-    # sql_getuserevents = ("""SELECT CAST(A.id AS CHAR) AS id, 
-    #                      A.utc_start_dt, 
-    #                      CAST(A.display_name AS CHAR) AS event_name
-    #                      FROM events_scheduled A
-    #                      INNER JOIN event_registration_log B
-    #                      ON B.event_scheduled_id = A.id
-    #                      WHERE B.user_id = %s;"""
-    #                    )
-    """ Gets event information where user is registered for either a team or division
-        associated with an event. Note that this function, unlike 
-        get_registration_events, does not get the event capacity.
-    """
-    # sql_getuserevents = ("""SELECT CAST(A.scheduled_event_id AS CHAR) AS id, 
-    #                         C.utc_start_dt, 
-    #                         CAST(C.display_name AS CHAR) AS event_name
-    #                         FROM divisions A, events_scheduled C
-    #                         INNER JOIN user_divisions B 
-    #                         WHERE A.id = B.division_id AND B.user_id = %s AND A.scheduled_event_id = C.id
-    #                         UNION
-    #                         SELECT CAST(A.scheduled_event_id AS CHAR) AS id, 
-    #                         C.utc_start_dt, 
-    #                         CAST(C.display_name AS CHAR) AS event_name
-    #                         FROM teams A, events_scheduled C
-    #                         INNER JOIN user_teams B 
-    #                         WHERE A.id = B.team_id AND B.user_id = %s AND A.scheduled_event_id = C.id      
-    #                      """)
-    """ Output is:
-        'scheduled_event_id': int
-        'type': char (enum['division', 'team'])
-        'div_team_id': int
-    """
-    sql_getuserevents = ("""SELECT divisions.scheduled_event_id AS scheduled_event_id,
-                            CAST("division" AS CHAR) AS type,
-                            user_divisions.division_id AS div_team_id
-                            FROM user_divisions
-                            INNER JOIN divisions
-                            ON user_divisions.division_id = divisions.id AND user_divisions.user_id = %s
-
-                            UNION
-
-                            SELECT teams.scheduled_event_id AS scheduled_event_id,
-                                    CAST("team" AS CHAR) AS type,
-                                    user_teams.team_id AS div_team_id
-                            FROM user_teams
-                            INNER JOIN teams
-                            ON user_teams.team_id = teams.id AND user_teams.user_id = %s
-                         """
-                        )
-    user_event_dict = await execute_query(
-                                        db, 
-                                        sql_getuserevents, 
-                                        params=(str(discord_user_id), str(discord_user_id),),
-                                        fetch="all",
-                                        isProc=False
-                                        )
-    if user_event_dict:
-        return user_event_dict
-    else:
-        return None
-
-
 async def get_event_divisions(db, event_id) -> list[dict] | None:
     sql_geteventdivisions = ("""SELECT A.id AS id, 
                                 CAST(A.name AS CHAR) AS name,
@@ -476,94 +222,6 @@ async def get_event_teams(db, event_id):
         return None
 
 
-async def add_user_to_division(db, dataentry):
-    """ Executes sql query command to insert data to database
-        db = database connection object
-        dataentry = [ user_id, division_id ] - all integers
-    """
-    sql_newrow="sp_assign_user_to_division"
-    await execute_query(db, sql_newrow, params=dataentry, fetch=None, isProc=True)
-
-
-async def add_user_to_team(db, dataentry):
-    """ Executes sql query command to insert data to database
-        db = database connection object
-        dataentry = [ user_id, team_id ] - all integers
-    """
-    sql_newrow="sp_assign_user_to_team"
-    await execute_query(db, sql_newrow, params=dataentry, fetch=None, isProc=True)
-
-
-async def add_user_to_division_sql(db, db_user_id: int, division_id: int):
-    """ Executes sql query command to insert division row to database, using query, 
-        not stored procedure.
-    """
-    sql_newrow = """ INSERT INTO user_divisions (division_id, user_id)
-                        VALUES (%s, %s)
-                """
-    params = (division_id, db_user_id,)
-    await execute_query(db, sql_newrow, params=params, fetch=None, isProc=False)
-
-
-async def add_user_to_team_sql(db, db_user_id: int, team_id: int):
-    """ Executes sql query command to insert team row into database, using query, 
-        not stored procedure.
-    """
-    sql_newrow = """ INSERT INTO user_teams (team_id, user_id)
-                        VALUES (%s, %s)
-                """
-    params = (team_id, db_user_id,)
-    await execute_query(db, sql_newrow, params=params, fetch=None, isProc=False)
-
-
-async def remove_user_from_division(db, db_user_id, event_id):
-    """ Executes sql query command to delete data in the user_divisions database table
-    """
-    sql_remove_from_division = ("""DELETE A
-                                FROM user_divisions A
-                                INNER JOIN divisions B
-                                ON A.division_id = B.id
-                                WHERE B.scheduled_event_id = %s AND user_id = %s"""
-                                )
-    await execute_query(db, sql_remove_from_division, params=(event_id, db_user_id,))
-
-
-async def remove_user_from_team(db, db_user_id, event_id):
-    """ Executes sql query command to delete data in the user_teams database table
-        db = database connection object
-        dataentry = [ user_id, event_id ] - all integers
-    """
-    sql_remove_from_team = ("""DELETE A
-                            FROM user_teams A
-                            INNER JOIN teams B
-                            ON A.team_id = B.id
-                            WHERE B.scheduled_event_id = %s AND user_id = %s"""
-                            )
-    await execute_query(db, sql_remove_from_team, params=(event_id, db_user_id,))
-
-
-async def remove_user_from_division_sql(db, db_user_id: int, division_id: int):
-    """ Executes sql query command to insert division row to database, using query, 
-        not stored procedure.
-    """
-    sql_delete_row = """ DELETE FROM user_divisions
-                        WHERE division_id = %s AND user_id = %s
-                    """
-    params = (division_id, db_user_id,)
-    await execute_query(db, sql_delete_row, params=params, fetch=None, isProc=False)
-
-
-async def remove_user_from_team_sql(db, db_user_id: int, team_id: int):
-    """ Executes sql query command to insert division row to database, using query, 
-        not stored procedure.
-    """
-    sql_delete_row = """ DELETE FROM user_teams
-                        WHERE team_id = %s AND user_id = %s
-                    """
-    params = (team_id, db_user_id,)
-    await execute_query(db, sql_delete_row, params=params, fetch=None, isProc=False)
-
-
 async def create_update_event(db,
                               id: int | None,
                               name: str,
@@ -595,8 +253,13 @@ async def create_update_event(db,
         sql_new_event = """INSERT INTO events
                             (game_id, name, description, hour_duration, mode, scoring_method)
                             VALUES 
-                            (1, %s, %s, %s, %s, %s);
-                            
+                            (1, %s, %s, %s, %s, %s)
+                            ON DUPLICATE KEY UPDATE
+                                name = VALUES(name),
+                                description = VALUES(description),
+                                hour_duration = VALUES(hour_duration),
+                                mode = VALUES(mode),
+                                scoring_method = VALUES(scoring_method)
                         """
         params = (name, description, duration, mode, scoring,)
         await execute_query(db, sql_new_event, params=params, fetch=None, isProc=False)
@@ -654,7 +317,14 @@ async def create_update_scheduled_event(db,
                                         is_registration_event, is_machine_input_required
                                         )
                                     VALUES 
-                                    (%s, %s, %s, %s, %s, %s, 1, %s);
+                                    (%s, %s, %s, %s, %s, %s, 1, %s)
+                                    ON DUPLICATE KEY UPDATE
+                                        utc_start_dt = VALUES(utc_start_dt),
+                                        utc_end_dt = VALUES(utc_end_dt),
+                                        mode = VALUES(mode),
+                                        scoring_method = VALUES(scoring_method),
+                                        is_registration_event = VALUES(is_registration_event),
+                                        is_machine_input_required = VALUES(is_machine_input_required);
                                 """
         params = (int(event_id), name, 
                   start_time.strftime("%Y-%m-%d %H:%M:%S") if start_time is not None else None, 
@@ -740,7 +410,6 @@ async def create_update_registration_period(db,
                                 (scheduled_event_id, registration_open, registration_close)
                                 VALUES 
                                 (%s, %s, %s);
-                                SELECT LAST_INSERT_ID();
                             """
         params = (scheduled_event_id, 
                   reg_open.strftime("%Y-%m-%d %H:%M:%S") if reg_open is not None else None, 
@@ -751,41 +420,128 @@ async def create_update_registration_period(db,
         sql_fetch_id = "SELECT LAST_INSERT_ID() AS id"
         reg_period_id = await execute_query(db, sql_fetch_id, params=None, fetch="one", isProc=False)
         return reg_period_id["id"]
+
     
-async def get_div_team_number(db, div_team: Literal["division","team"], id: int):
-    """ Get the number of participants assigned to a division/team.
+async def update_event_race_options(db, scheduled_event_id: int, race_json: str) -> int:
+    """ On Duplicate SQL needed to preserve existing primary key and not auto-increment it
     """
-    sql_num_div_team = f"""
-                        SELECT COUNT(*)
-                        FROM user_{div_team}s
-                        WHERE user_{div_team}s.{div_team}_id = %s
+    sql_update_race_options = """ INSERT INTO events_scheduled_config
+                                        (scheduled_event_id, prix_options)
+                                    VALUES (%s, %s)
+                                    ON DUPLICATE KEY UPDATE 
+                                        prix_options = %s;
+                                """
+    params = (scheduled_event_id, race_json, race_json,)
+    await execute_query(db, sql_update_race_options, params=params, fetch=None, isProc=False)
+
+
+async def get_private_prix_options(db) -> dict:
+    """ Output dictionary format:
+        - id (int)
+        - name (str)
+        - mode (str)
+        - tickets (int)
+    """
+    sql_get_private_prix = """ SELECT
+                                    g.id AS db_id,
+                                    g.name AS name,
+                                    g.mode AS mode,
+                                    gp.tickets AS tickets
+                                FROM grand_prix g
+                                CROSS JOIN game_modes gp ON gp.short_name = 'GP'
+
+                                UNION ALL
+
+                                SELECT 
+                                    m.id AS db_id,
+                                    m.name AS name,
+                                    m.mode AS mode,
+                                    m.tickets AS tickets
+                                FROM game_modes m
+                                WHERE m.short_name IN ('99', 'Pro', 'TB', 'cMP', 'MP');
+                            """
+    prix_dict = await execute_query(db, sql_get_private_prix, params=None, fetch="all", isProc=False)
+
+    return prix_dict
+
+
+async def get_race_config_db(db, scheduled_event_id):
+    """
+    """
+    sql_get_race_config = """   SELECT DISTINCT
+                                    jt.race_id AS db_id,
+                                    COALESCE(gm.name, gp.name) AS name
+                                FROM events_scheduled_config esc
+                                -- 1. Unpack all db_id values from the JSON array
+                                CROSS JOIN JSON_TABLE(
+                                    esc.prix_options,
+                                    '$[*]' COLUMNS (
+                                        race_id INT PATH '$.db_id'
+                                    )
+                                ) AS jt
+                                -- 2. Try to match against game_mode
+                                LEFT JOIN game_modes gm 
+                                    ON gm.id = jt.race_id
+                                -- 3. Try to match against grand_prix
+                                LEFT JOIN grand_prix gp 
+                                    ON gp.id = jt.race_id
+                                WHERE esc.scheduled_event_id = %s -- Replace with your event filter
+                                -- 4. Filter out any IDs that didn't match either table
+                                AND (gm.id IS NOT NULL OR gp.id IS NOT NULL);
+                            """
+    params = (scheduled_event_id,)
+    race_dict = await execute_query(db, sql_get_race_config, params=params, fetch="all", isProc=False)
+    return race_dict
+
+
+async def update_event_machines(db, 
+        config_id: int, scheduled_event_id: int, machine_json: str) -> int:
+    """ On Duplicate SQL needed to preserve existing primary key and not auto-increment it
+    """
+    sql_update_machines = """INSERT INTO events_scheduled_config
+                            (id, scheduled_event_id, machine_options)
+                            VALUES (%s, %s, %s)
+                            ON DUPLICATE KEY UPDATE 
+                            machine_options = %s;
                         """
-    params = (id,)
-    count = await execute_query(db, sql_num_div_team, params=params, fetch="one", isProc=False)
-    if not count:
-        return None
+    params = (config_id, scheduled_event_id, machine_json, machine_json,)
+    await execute_query(db, sql_update_machines, params=params, fetch=None, isProc=False)
+
+    sql_fetch_id = "SELECT LAST_INSERT_ID() AS id"
+    config_db_id = await execute_query(db, sql_fetch_id, params=None, fetch="one", isProc=False)
+
+    return config_db_id
+
+
+async def get_machine_config_db(db, scheduled_event_id: int) -> tuple[int, dict]:
+    """ Get config_id and json string of machine data from database.
+    """
+    sql_get_config_id = """ SELECT id AS config_id
+                            FROM events_scheduled_config
+                            WHERE scheduled_event_id = %s
+                        """
+    params = (scheduled_event_id,)
+    config_dict = await execute_query(db, sql_get_config_id, params=params, fetch="one", isProc=False)
+
+    sql_grab_machines = """ SELECT DISTINCT
+                                m.id,
+                                m.name
+                            FROM events_scheduled_config esc
+                            -- Extract 'db_id' from each object in the array
+                            CROSS JOIN JSON_TABLE(
+                                esc.machine_options,
+                                '$[*]' COLUMNS (
+                                    machine_id INT PATH '$.db_id'
+                                )
+                            ) AS jt
+                            JOIN machines m 
+                                ON m.id = jt.machine_id
+                            WHERE esc.scheduled_event_id = %s;
+                        """
+    params = (scheduled_event_id,)
+    m_dict = await execute_query(db, sql_grab_machines, params=params, fetch="all", isProc=False)
+
+    if config_dict:
+        return config_dict["config_id"], m_dict
     else:
-        return count
-
-
-async def reg_log_entry(db, db_user_id: int, scheduled_event_id: int, 
-                        div_team: Literal["division","team"], 
-                        div_team_id: int, action: Literal["join","withdraw"]) -> None:
-    """ Creates log entry in database.
-    """
-    match div_team:
-        case "division":
-            d_id = div_team_id
-            t_id = None
-        case "team":
-            d_id = None
-            t_id = div_team_id
-        case _:
-            raise ValueError(f"'div_team' must be either 'division' or 'team', not {div_team}")        
-
-    sql_add_log_entry = """ INSERT INTO event_registration_log 
-                            (scheduled_event_id, user_id, action, division_id, team_id)
-                            VALUES (%s, %s, %s, %s, %s)
-                        """
-    params = (scheduled_event_id, db_user_id, action, d_id, t_id,)
-    await execute_query(db, sql_add_log_entry, params=params, fetch=None, isProc=False)
+        return None, m_dict

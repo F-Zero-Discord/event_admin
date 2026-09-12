@@ -3,20 +3,22 @@ from discord import ui
 from src.utils.event_class import Event
 from src.utils.view_utils import (
     set_step_info,
-    highlight_step
+    highlight_step,
+    NextStep, Mode
 )
 
 #####################################
 # LayoutView classes for each step
 #####################################
 
-class StepFiveView(ui.LayoutView):
-    def __init__(self, event: Event):
+class SetupDiscordView(ui.LayoutView):
+    def __init__(self, event: Event, mode: Mode):
         super().__init__(timeout=300)
         # Internal variables
         self.step_info: list[str] = set_step_info()
-        self.current_step: int = 4
-
+        self.current_step: int = 6
+        self.menu_mode: Mode = mode
+        self.next_step: NextStep = NextStep.NULL
 
         # Set layout components
         dynamic_title = ui.TextDisplay(
@@ -68,13 +70,15 @@ class StepFiveView(ui.LayoutView):
                                disabled=False)
 
         async def callback(self, interaction: discord.Interaction):
-            # Debug output
-            # if not self.parent_view.end_time:
-            #     self.parent_view.end_time = self.parent_view.start_time + self.parent_view.duration
-            # output = f"""start time: {self.parent_view.start_time}\n\
-            #     end_time: {self.parent_view.end_time}"""
+            match self.parent_view.menu_mode:
+                case Mode.NEW:
+                    self.parent_view.next_step = NextStep.CONFIRM
+                case Mode.EDIT:
+                    self.parent_view.next_step = NextStep.MENU
+                case _:
+                    raise ValueError(
+                        f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")
 
-            # await interaction.response.send_message(content=output)
             await interaction.response.defer()
             self.parent_view.stop() # This finally releases the view.wait() in calling method
 

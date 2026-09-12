@@ -1,12 +1,15 @@
 import discord
 from discord import ui
 from src.utils.event_class import Event
+from src.utils.view_utils import NextStep, Mode
 
 
 class ConfirmView(ui.LayoutView):
-    def __init__(self, event: Event):
+    def __init__(self, event: Event, mode: Mode):
         super().__init__(timeout=300)
         self.confirmed: bool = False
+        self.menu_mode: Mode = mode
+        self.next_step: NextStep.NULL
 
         section_top = ui.Section(
             ui.TextDisplay(content=f"## New Event: {event.event_name}"),
@@ -49,6 +52,14 @@ class ConfirmView(ui.LayoutView):
 
         async def callback(self, interaction: discord.Interaction):
             self.parent_view.confirmed = True
+            match self.parent_view.menu_mode:
+                case Mode.NEW:
+                    self.parent_view.next_step = NextStep.MENU
+                case Mode.EDIT:
+                    self.parent_view.next_step = NextStep.MENU
+                case _:
+                    raise ValueError(f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")
+
             await interaction.response.defer()
             self.parent_view.stop() # Releases the view.wait() in calling method
 
@@ -62,6 +73,14 @@ class ConfirmView(ui.LayoutView):
 
         async def callback(self, interaction: discord.Interaction):
             self.parent_view.confirmed = False
+            match self.parent_view.menu_mode:
+                case Mode.NEW:
+                    self.parent_view.next_step = NextStep.MENU
+                case Mode.EDIT:
+                    self.parent_view.next_step = NextStep.MENU
+                case _:
+                    raise ValueError(f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")
+        
             await interaction.response.defer()
             self.parent_view.stop() # Releases the view.wait() in calling method
 

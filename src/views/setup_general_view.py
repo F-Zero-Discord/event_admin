@@ -4,7 +4,8 @@ from discord import ui
 from src.utils.event_class import Event
 from src.utils.view_utils import (
     set_step_info,
-    highlight_step
+    highlight_step,
+    NextStep, Mode
 )
 
 #####################################
@@ -73,19 +74,16 @@ class DescriptionModal(ui.Modal):
 # LayoutView classes for each step
 #####################################
 
-class StepOneView(ui.LayoutView):
-    def __init__(self, event: Event):
+class SetupGeneralView(ui.LayoutView):
+    def __init__(self, event: Event, mode: Mode):
         super().__init__(timeout=300)
         # Internal variables
         self.step_info: list[str] = set_step_info()
         self.current_step: int = 0
+        self.next_step: NextStep = NextStep.NULL
+        self.menu_mode: Mode = mode
 
         # User choices
-        # self.name: str | None = None
-        # self.description: str | None = None
-        # self.mode: Literal["99", "classic"] = "99"
-        # self.scoring: Literal["points", "placement"] = "points"
-        # self.machine_required: bool = False
         self.name: str | None = event.event_name
         self.description: str | None = event.description
         self.mode: Literal["99", "classic"] = "99"
@@ -234,15 +232,14 @@ class StepOneView(ui.LayoutView):
                                disabled=False)
 
         async def callback(self, interaction: discord.Interaction):
-            
-            # # Debud output
-            # output = f"""name: {self.parent_view.name}\n\
-            #     description: {self.parent_view.description}\n\
-            #     mode: {self.parent_view.mode}\n\
-            #     scoring: {self.parent_view.scoring}\n\
-            #     machine input with score: {self.parent_view.machine_required}"""
+            match self.parent_view.menu_mode:
+                case Mode.NEW:
+                    self.parent_view.next_step = NextStep.TIME
+                case Mode.EDIT:
+                    self.parent_view.next_step = NextStep.MENU
+                case _:
+                    raise ValueError(f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")
 
-            # await interaction.response.send_message(content=output)
             await interaction.response.defer()
             self.parent_view.stop() # This finally releases the view.wait() in calling method
 

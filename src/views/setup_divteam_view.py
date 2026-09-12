@@ -4,7 +4,8 @@ from discord import ui
 from src.utils.event_class import Event, Division, Team, group_list
 from src.utils.view_utils import (
     set_step_info,
-    highlight_step
+    highlight_step,
+    NextStep, Mode
 )
 
 #####################################
@@ -369,17 +370,16 @@ class RemoveModal(ui.Modal):
 # LayoutView classes for each step
 #####################################
 
-class StepThreeView(ui.LayoutView):
-    def __init__(self, event: Event):
+class SetupDivTeamView(ui.LayoutView):
+    def __init__(self, event: Event, mode: Mode):
         super().__init__(timeout=300)
         # Internal variables
         self.event_name: str = event.event_name
         self.step_info: list[str] = set_step_info()
         self.current_step: int = 2
         self.edit_option: int | None = None
-
-        # Import input event information
-            # Not yet implemented
+        self.menu_mode: Mode = mode
+        self.next_step: NextStep = NextStep.NULL
 
         # User choices
         self.div_team: Literal["divisions", "teams", "neither"] = "neither"
@@ -609,16 +609,15 @@ class StepThreeView(ui.LayoutView):
                             )
 
         async def callback(self, interaction: discord.Interaction):
-            # Debug output
-            # if not self.parent_view.end_time:
-            #     self.parent_view.end_time = self.parent_view.start_time + self.parent_view.duration
-            # output = f"""start time: {self.parent_view.start_time}\n\
-            #     end_time: {self.parent_view.end_time}"""
+            match self.parent_view.menu_mode:
+                case Mode.NEW:
+                    self.parent_view.next_step = NextStep.PRIX
+                case Mode.EDIT:
+                    self.parent_view.next_step = NextStep.MENU
+                case _:
+                    raise ValueError(
+                        f"'Mode' must be either {Mode.NEW} or {Mode.EDIT}, not {self.parent_view.menu_mode}.")
 
-            # await interaction.response.send_message(content=output)
-
-            # If "neither", create a division with the name and alt name of 
-            #   the event.
             if self.parent_view.div_team == "neither":
                 self.parent_view.divisions = self.parent_view.neither
 
